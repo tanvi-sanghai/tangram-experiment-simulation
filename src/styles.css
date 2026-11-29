@@ -133,3 +133,57 @@ kbd { font-size: 11px; color: #6b665c; border: 1px solid #d8d2c5; border-radius:
 .debug-panel code { word-break: break-all; }
 .debug-actions { display: flex; gap: 6px; }
 .debug-actions button { font-size: 12px; padding: 3px 8px; }
+
+/* Home and study screens */
+header h1 a { color: inherit; text-decoration: none; }
+header .mode { font-size: 14px; font-weight: 500; color: #8a857a; margin-left: 6px; }
+.home { max-width: 760px; padding-top: 48px; }
+.home h1 { font-size: 30px; margin-bottom: 12px; }
+.lead { font-size: 17px; line-height: 1.55; color: #3a362f; }
+.home-choices { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; margin-top: 28px; }
+.choice { display: flex; flex-direction: column; gap: 8px; padding: 20px; background: #fff; border: 1px solid #c9c3b6; border-radius: 10px; color: inherit; text-decoration: none; }
+.choice:hover { border-color: #2f6f9f; box-shadow: 0 2px 8px rgb(0 0 0 / 0.08); }
+.choice strong { font-size: 18px; }
+.choice span { font-size: 14px; color: #5a554b; line-height: 1.45; }
+@media (max-width: 640px) { .home-choices { grid-template-columns: 1fr; } }
+
+.study header { gap: 14px; }
+.progress { flex: 1 1 160px; max-width: 320px; height: 8px; background: #e6dfcf; border-radius: 999px; overflow: hidden; }
+.progress div { height: 100%; background: #3f8f5c; transition: width 300ms; }
+.participant { font-size: 13px; color: #6b665c; }
+button.quiet { border-color: transparent; background: transparent; color: #8a5a00; font-size: 13px; }
+
+.screen { max-width: 760px; margin: 24px auto; background: #fff; border: 1px solid #dcd5c6; border-radius: 12px; padding: 24px 28px; line-height: 1.55; }
+.screen h2 { margin-top: 0; font-size: 22px; }
+.screen ul, .screen ol { padding-left: 22px; }
+.screen li { margin-bottom: 6px; }
+.actions { display: flex; gap: 10px; justify-content: flex-end; flex-wrap: wrap; margin-top: 20px; }
+button.primary, a.button.primary { background: #2f6f9f; border-color: #2f6f9f; color: #fff; }
+button.primary:not(:disabled):hover { background: #285f88; }
+a.button { font-size: 14px; padding: 6px 12px; border: 1px solid #c9c3b6; border-radius: 6px; background: #fff; color: inherit; text-decoration: none; }
+.check { display: flex; gap: 8px; align-items: center; margin: 6px 0; }
+.field { display: flex; flex-direction: column; gap: 6px; margin: 14px 0; border: none; padding: 0; }
+.field input, .field textarea, fieldset.field input { font: inherit; padding: 6px 8px; border: 1px solid #c9c3b6; border-radius: 6px; max-width: 320px; }
+.field textarea { max-width: none; }
+.errors { color: #c0433a; font-size: 14px; }
+.note { color: #6b665c; font-size: 14px; }
+.ok { color: #3f8f5c; font-weight: 600; }
+.sensor-choice { margin: 12px 0; }
+.round-heading { display: flex; align-items: baseline; gap: 14px; margin-top: 14px; }
+.round-heading h2 { margin: 0; font-size: 20px; }
+.round-heading span { color: #6b665c; font-size: 14px; }
+.round-result { padding: 8px 12px; border-radius: 6px; font-weight: 600; }
+.round-result.solved { background: #e5f2ea; color: #2c6b43; }
+.round-result.timeout { background: #f6ecd9; color: #8a5a00; }
+.overlay-action { margin-top: 12px; }
+
+.likert { border: none; padding: 12px 0; margin: 0; border-bottom: 1px solid #eee8dc; }
+.likert legend { font-weight: 600; padding: 0; margin-bottom: 8px; line-height: 1.4; }
+.likert.invalid legend { color: #c0433a; }
+.likert-options { display: grid; grid-template-columns: repeat(7, 1fr); gap: 6px; }
+.likert-options label { display: flex; align-items: center; justify-content: center; padding: 8px 0; border: 1px solid #c9c3b6; border-radius: 6px; cursor: pointer; font-weight: 600; }
+.likert-options label.chosen { background: #2f6f9f; border-color: #2f6f9f; color: #fff; }
+.likert-options input { position: absolute; opacity: 0; pointer-events: none; }
+.likert-options label:has(input:focus-visible) { outline: 2px solid #2f6f9f; outline-offset: 2px; }
+.likert-anchors { display: flex; justify-content: space-between; gap: 16px; font-size: 12px; color: #6b665c; margin-top: 6px; }
+.likert-anchors span:last-child { text-align: right; }

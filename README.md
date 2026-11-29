@@ -8,7 +8,7 @@ physical study are replaced by logic that runs in the page.
 
 ```bash
 npm install
-npm run dev      # http://localhost:5173
+npm run dev      # http://localhost:5173  (#/study for the study, #/play for free play)
 npm test         # geometry, puzzles, scoring, simulated play, hints, robot and sensing
 ```
 
@@ -64,6 +64,19 @@ reading with buttons to simulate a heart-rate rise or a signal dropout.
   The round resumes on its own once the detector trusts the signal again.
 - On simulated heart rate, adaptive help fires about 5 times per five-minute round (2–8 across
   seeds), against 9 for scheduled.
+
+**Phase 5: study flow** (`#/study`)
+- Consent, then background questions (age, gender, expected efficacy), instructions and an optional
+  heart-rate sensor (without one, the adaptive session uses the behaviour signal). Then a practice
+  puzzle, three sessions of three puzzles with a break between sessions, and the final questionnaire.
+- Counterbalancing ported from the control app's `study-design.js`: the six condition orders cycle by
+  participant number, and a seeded shuffle assigns the nine puzzles. A researcher can set the code with
+  `?participant=P07`; otherwise a random `W####` code is used.
+- Questionnaires use the lab app's wording (`subject.js`): NASA-TLX after every puzzle, plus
+  helpfulness, timing, seamlessness and frustration relief after assisted puzzles, and the final
+  trust and reliance items. Overall workload averages the six items with performance reversed, as in the paper.
+- Progress is saved in this browser after every step. A reload mid-puzzle restarts that puzzle and
+  records the extra attempt. "Stop the study" deletes the saved answers.
 
 ## Units
 
