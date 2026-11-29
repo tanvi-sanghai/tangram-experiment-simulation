@@ -43,8 +43,11 @@ export interface RoundOutcome {
   correctPieces: number
 }
 
-/** Why the clock is stopped: the player paused, or an intervention (robot moving) is running. */
-export type PauseReason = 'user' | 'assist'
+/**
+ * Why the clock is stopped: the player paused, an intervention (robot moving) is
+ * running, or the adaptive condition lost its heart-rate signal.
+ */
+export type PauseReason = 'user' | 'assist' | 'signal'
 
 const round3 = (v: number) => Math.round(v * 1000) / 1000
 
@@ -62,10 +65,13 @@ export function useTangram(puzzle: Puzzle, roundMs = ROUND_MS) {
   const events = useRef<GameEvent[]>([])
   const clockRef = useRef(clock)
   clockRef.current = clock
+  /** Record an event; returns its round time. */
   const log = useCallback(
-    (kind: string, data: Record<string, unknown> = {}) => {
+    (kind: string, data: Record<string, unknown> = {}): number => {
       const wall = Date.now()
-      events.current.push({ t: Math.min(roundMs, clockMs(clockRef.current, wall)), wall, kind, ...data })
+      const t = Math.min(roundMs, clockMs(clockRef.current, wall))
+      events.current.push({ t, wall, kind, ...data })
+      return t
     },
     [roundMs],
   )

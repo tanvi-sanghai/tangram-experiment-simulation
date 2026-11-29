@@ -9,11 +9,12 @@ physical study are replaced by logic that runs in the page.
 ```bash
 npm install
 npm run dev      # http://localhost:5173
-npm test         # geometry, puzzles, scoring, simulated play, hints and robot
+npm test         # geometry, puzzles, scoring, simulated play, hints, robot and sensing
 ```
 
 Debug URL options: `?debug` shows the hidden correct-piece score and active time;
-`?debug&round=20` shortens rounds to 20 seconds. Debug mode also shows the round's event log.
+`?debug&round=20` shortens rounds to 20 seconds. Debug mode also shows the round's event log and, in the adaptive condition, the detector's
+reading with buttons to simulate a heart-rate rise or a signal dropout.
 
 ## Status
 
@@ -34,8 +35,8 @@ Debug URL options: `?debug` shows the hidden correct-piece score and active time
   A round ends as solved or time's up, recording active time and correct pieces.
 
 **Phase 3: assistance**
-- Assistance selector: none, or scheduled (every 30 s of active time, nine offers per
-  five-minute round). Adaptive comes in Phase 4.
+- Assistance selector: none, scheduled (every 30 s of active time, nine offers per
+  five-minute round) or adaptive (Phase 4).
 - Hint engine (`src/assist/hints.ts`) picks the next useful hint from the study's own library
   (`src/assist/hintLibrary.ts`, from the control app's `config/study.json`): a hint is used once,
   and only while a piece it names (by colour) is not yet in place. When the library runs out,
@@ -46,6 +47,23 @@ Debug URL options: `?debug` shows the hidden correct-piece score and active time
 - Help waits for any drag in progress to end. Detection and delivery times are logged separately.
 - Every round keeps an append-only event log: moves, rotations, flips, pauses, hints, robot
   fetches and the outcome.
+
+**Phase 4: adaptive assistance**
+- Detector (`src/sensing/arousal.ts`) ported from `live_arousal_assessment` in the control app's
+  `watch_core.py`: flags a rise of ≥ 5 bpm in the 15 s median heart rate against the 60 s before,
+  and reports a weak or poorly attached signal as unreliable. Its Python tests are ported too.
+- Trigger rule: help when the flag goes up, and again if it is still up 15 s after the last
+  delivery. Delivery uses the same hints and robot as the scheduled condition.
+- Signal sources:
+  - **Heart-rate strap (Bluetooth):** any standard Bluetooth heart-rate monitor, through Web
+    Bluetooth (Chrome or Edge). The packet parser is ported from `watch_core.py`.
+  - **Simulated heart rate:** a resting level with noise and a rise of about 10 bpm roughly once a minute.
+  - **Play behaviour (no sensor):** flags when there has been no progress for 25 s and the player
+    is either making rapid trial-and-error moves or idle. This is not physiology.
+- Signal loss in an adaptive round pauses the round and logs it, with no fallback to another policy.
+  The round resumes on its own once the detector trusts the signal again.
+- On simulated heart rate, adaptive help fires about 5 times per five-minute round (2–8 across
+  seeds), against 9 for scheduled.
 
 ## Units
 

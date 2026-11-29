@@ -1,6 +1,8 @@
 import { useEffect, useState } from 'react'
 import { CONDITION_LABEL, type Condition } from './assist/schedule'
 import { useAssistance } from './assist/useAssistance'
+import { bluetoothAvailable, SIGNAL_LABEL, type SignalKind } from './sensing/sources'
+import { useSensor, type Sensor } from './sensing/useSensor'
 import { correctlyPlaced } from './geometry/completion'
 import { PIECE_BY_ID } from './geometry/pieces'
 import { Board } from './game/Board'
@@ -17,9 +19,22 @@ function formatTime(ms: number) {
   return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`
 }
 
-function Game({ puzzle, condition, onNext }: { puzzle: Puzzle; condition: Condition; onNext?: () => void }) {
+interface GameProps {
+  puzzle: Puzzle
+  condition: Condition
+  sensor: Sensor
+  onNext?: () => void
+}
+
+function Game({ puzzle, condition, sensor, onNext }: GameProps) {
   const game = useTangram(puzzle, ROUND_LENGTH_MS)
-  const assistance = useAssistance(game, puzzle, condition, ROUND_LENGTH_MS)
+  const assistance = useAssistance(
+    game,
+    puzzle,
+    condition,
+    ROUND_LENGTH_MS,
+    condition === 'adaptive' ? sensor : undefined,
+  )
   const { rotate, flip, select, pause, resume, paused, outcome } = game
 
   useEffect(() => {
@@ -48,7 +63,7 @@ function Game({ puzzle, condition, onNext }: { puzzle: Puzzle; condition: Condit
           {formatTime(game.remainingMs)}
         </span>
         {!outcome && (
-          <button onClick={() => (paused ? resume('user') : pause('user'))} disabled={assistance.busy}>
+          <button onClick={() => (paused ? resume('user') : pause('user'))} disabled={assistance.busy || game.pauseReason === 'signal'}>
             {paused ? '▶ Resume' : '❚❚ Pause'} <kbd>P</kbd>
           </button>
         )}
@@ -84,6 +99,16 @@ function Game({ puzzle, condition, onNext }: { puzzle: Puzzle; condition: Condit
             Paused. Click to resume.
           </button>
         )}
+        {game.pauseReason === 'signal' && !outcome && (
+          <div className="paused-overlay signal" role="alert">
+            <p>Waiting for a reliable heart-rate signal.</p>
+            <p className="sub">
+              {sensor.status === 'streaming'
+                ? 'Check the strap is snug against the skin. The round continues on its own.'
+                : 'Connect the sensor above. The round continues once it reads reliably.'}
+            </p>
+          </div>
+        )}
       </div>
       <div className="toolbar">
         <span className="selection">
@@ -103,6 +128,7 @@ function Game({ puzzle, condition, onNext }: { puzzle: Puzzle; condition: Condit
         Build the target shape anywhere on the board within five minutes. Double-click a piece to rotate it.
         Pieces snap together when their corners are close.
       </p>
+      {DEBUG && condition === 'adaptive' && <DetectorPanel sensor={sensor} detector={assistance.detector} />}
       {DEBUG && (
         <details className="event-log">
           <summary>Event log ({game.events.length})</summary>
@@ -113,10 +139,59 @@ function Game({ puzzle, condition, onNext }: { puzzle: Puzzle; condition: Condit
   )
 }
 
+function DetectorPanel({ sensor, detector }: { sensor: Sensor; detector: unknown }) {
+  return (
+    <div className="debug-panel">
+      <strong>Adaptive detector</strong> <code>{JSON.stringify(detector)}</code>
+      {sensor.simulated && (
+        <span className="debug-actions">
+          <button onClick={() => sensor.simulated!.spike()}>Simulate heart-rate rise</button>
+          <button onClick={() => sensor.simulated!.setDropout(true)}>Drop signal</button>
+          <button onClick={() => sensor.simulated!.setDropout(false)}>Restore signal</button>
+        </span>
+      )}
+    </div>
+  )
+}
+
+/** Choose and connect the adaptive condition's signal. */
+function SignalControls({ sensor }: { sensor: Sensor }) {
+  return (
+    <div className="signal-controls">
+      <label>
+        Signal{' '}
+        <select value={sensor.kind} onChange={(e) => sensor.choose(e.target.value as SignalKind)}>
+          {(Object.keys(SIGNAL_LABEL) as SignalKind[]).map((k) => (
+            <option key={k} value={k} disabled={k === 'bluetooth' && !bluetoothAvailable()}>
+              {SIGNAL_LABEL[k]}
+              {k === 'bluetooth' && !bluetoothAvailable() ? ' (needs Chrome or Edge)' : ''}
+            </option>
+          ))}
+        </select>
+      </label>
+      {sensor.kind === 'bluetooth' && sensor.status !== 'streaming' && (
+        <button onClick={() => void sensor.connect()} disabled={sensor.status === 'connecting'}>
+          {sensor.status === 'connecting' ? 'Connecting…' : 'Connect sensor'}
+        </button>
+      )}
+      {sensor.kind !== 'behaviour' && sensor.status === 'streaming' && (
+        <span className="hr-chip" title={sensor.deviceName ?? undefined}>
+          ♥ {sensor.latest?.contactDetected === false ? '—' : (sensor.latest?.bpm ?? '…')} bpm
+        </span>
+      )}
+      {sensor.kind === 'behaviour' && (
+        <span className="signal-note">Help comes when you seem stuck, judged from your moves.</span>
+      )}
+      {sensor.error && <span className="signal-error">{sensor.error}</span>}
+    </div>
+  )
+}
+
 export default function App() {
   const [index, setIndex] = useState(0)
   const [condition, setCondition] = useState<Condition>('scheduled')
   const [round, setRound] = useState(0)
+  const sensor = useSensor()
   const puzzle = PUZZLES[index]
   const next = index + 1 < PUZZLES.length ? () => setIndex(index + 1) : undefined
 
@@ -138,17 +213,23 @@ export default function App() {
           Assistance{' '}
           <select value={condition} onChange={(e) => setCondition(e.target.value as Condition)}>
             {(Object.keys(CONDITION_LABEL) as Condition[]).map((c) => (
-              <option key={c} value={c} disabled={c === 'adaptive'}>
+              <option key={c} value={c}>
                 {CONDITION_LABEL[c]}
-                {c === 'adaptive' ? ' (coming soon)' : ''}
               </option>
             ))}
           </select>
         </label>
         <button onClick={() => setRound((r) => r + 1)}>Restart</button>
       </header>
+      {condition === 'adaptive' && <SignalControls sensor={sensor} />}
       {/* A new key remounts the game, which resets pieces, timer and assistance. */}
-      <Game key={`${puzzle.id}-${condition}-${round}`} puzzle={puzzle} condition={condition} onNext={next} />
+      <Game
+        key={`${puzzle.id}-${condition}-${round}`}
+        puzzle={puzzle}
+        condition={condition}
+        sensor={sensor}
+        onNext={next}
+      />
     </main>
   )
 }

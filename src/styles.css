@@ -120,3 +120,16 @@ kbd { font-size: 11px; color: #6b665c; border: 1px solid #d8d2c5; border-radius:
 
 .event-log { margin-top: 16px; font-size: 12px; }
 .event-log pre { max-height: 240px; overflow: auto; background: #fff; padding: 8px; border-radius: 6px; }
+
+/* Adaptive signal */
+.signal-controls { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; margin-top: 10px; font-size: 14px; }
+.hr-chip { background: #fff; border: 1px solid #e3c4c4; color: #c0433a; padding: 3px 10px; border-radius: 999px; font-weight: 600; font-variant-numeric: tabular-nums; }
+.signal-note { color: #6b665c; }
+.signal-error { color: #c0433a; }
+.paused-overlay.signal { display: flex; flex-direction: column; align-items: center; justify-content: center; cursor: default; }
+.paused-overlay.signal p { margin: 4px 0; }
+.paused-overlay.signal .sub { font-size: 14px; font-weight: 400; opacity: 0.85; }
+.debug-panel { margin-top: 12px; font-size: 12px; background: #fff4d6; padding: 8px 10px; border-radius: 6px; display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.debug-panel code { word-break: break-all; }
+.debug-actions { display: flex; gap: 6px; }
+.debug-actions button { font-size: 12px; padding: 3px 8px; }
