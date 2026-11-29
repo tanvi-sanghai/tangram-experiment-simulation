@@ -1,0 +1,59 @@
+:root {
+  font-family: system-ui, -apple-system, 'Segoe UI', sans-serif;
+  color: #1f2328;
+  background: #f4f1ea;
+}
+* { box-sizing: border-box; }
+body { margin: 0; }
+main { max-width: 1100px; margin: 0 auto; padding: 16px 20px 32px; }
+
+header { display: flex; align-items: center; gap: 16px; flex-wrap: wrap; }
+header h1 { font-size: 22px; margin: 0 auto 0 0; }
+
+button, select {
+  font: inherit;
+  font-size: 14px;
+  padding: 6px 12px;
+  border: 1px solid #c9c3b6;
+  border-radius: 6px;
+  background: #fff;
+  color: inherit;
+  cursor: pointer;
+}
+button:disabled { opacity: 0.45; cursor: default; }
+button:not(:disabled):hover { background: #f0ece3; }
+kbd { font-size: 11px; color: #6b665c; border: 1px solid #d8d2c5; border-radius: 3px; padding: 0 4px; margin-left: 4px; }
+
+.status { display: flex; align-items: center; gap: 16px; margin: 12px 0 8px; min-height: 32px; }
+.timer { font-variant-numeric: tabular-nums; font-size: 20px; font-weight: 600; }
+.solved { background: #3f8f5c; color: #fff; padding: 4px 12px; border-radius: 999px; font-weight: 600; }
+.debug { font-size: 13px; color: #8a5a00; background: #fff4d6; padding: 2px 8px; border-radius: 4px; }
+
+.board {
+  display: block;
+  width: 100%;
+  height: auto;
+  border-radius: 10px;
+  touch-action: none;
+  user-select: none;
+  box-shadow: 0 1px 3px rgb(0 0 0 / 0.12);
+}
+.board-bg { fill: #e6dfcf; }
+.tray { fill: #d9d0bc; }
+.target-card { fill: #fbfaf6; stroke: #c9c3b6; stroke-width: 0.03; }
+.target-label { font-size: 0.4px; fill: #6b665c; font-weight: 600; }
+.silhouette { fill: #1f2328; stroke: #1f2328; stroke-linejoin: round; }
+
+.piece {
+  stroke: rgb(0 0 0 / 0.35);
+  stroke-width: 0.03;
+  stroke-linejoin: round;
+  cursor: grab;
+}
+.piece.selected { stroke: #1f2328; stroke-width: 0.07; }
+.piece.dragging { cursor: grabbing; filter: drop-shadow(0 0.08px 0.12px rgb(0 0 0 / 0.35)); }
+.board.locked .piece { cursor: default; stroke: rgb(0 0 0 / 0.2); }
+
+.toolbar { display: flex; align-items: center; gap: 8px; margin-top: 10px; flex-wrap: wrap; }
+.selection { margin-right: auto; font-size: 14px; color: #4a463e; }
+.help { font-size: 13px; color: #6b665c; margin-top: 10px; }
