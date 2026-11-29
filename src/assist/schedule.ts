@@ -1,9 +1,12 @@
-/** The three study conditions. Adaptive (physiology-triggered) arrives in Phase 4. */
+/**
+ * The three study conditions. 'scheduled' is the paper's "constant" condition
+ * (help every 30 s); the label follows the final paper.
+ */
 export type Condition = 'none' | 'scheduled' | 'adaptive'
 
 export const CONDITION_LABEL: Record<Condition, string> = {
   none: 'No assistance',
-  scheduled: 'Scheduled (every 30 s)',
+  scheduled: 'Constant (every 30 s)',
   adaptive: 'Adaptive (arousal-triggered)',
 }
 

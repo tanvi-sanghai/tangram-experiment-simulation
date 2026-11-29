@@ -19,7 +19,11 @@ import {
   type StudyAction,
   type StudyState,
 } from './flow'
+import { download, exportStudy } from './export'
 import { Likert, ScaleGroup } from './Likert'
+import { CsvDownloads } from './ResearchView'
+import { aggregate } from './results'
+import { ResultsTables } from './ResultsTables'
 import {
   CONSENT_STATEMENT,
   EXPECTED_EFFICACY_ITEM,
@@ -425,25 +429,42 @@ function FinalSurvey({ onDone }: { onDone: (answers: Record<string, number>, com
 
 function Done({ s, onRestart }: { s: StudyState; onRestart: () => void }) {
   const solved = s.rounds.filter((r) => r.outcome.result === 'solved').length
+  const saveJson = () =>
+    download(`tangram-${s.participantId}.json`, JSON.stringify(exportStudy(s), null, 2), 'application/json')
   return (
-    <Screen title="Thank you">
-      <p>
-        You have finished the study. You solved {solved} of {TOTAL_ROUNDS} puzzles. Your participant code is{' '}
-        <strong>{s.participantId}</strong>.
-      </p>
-      <p className="note">Your answers are saved in this browser.</p>
-      <div className="actions">
-        <a className="button" href="#/play">
-          Free play
-        </a>
-        <button
-          onClick={() => {
-            if (confirm('Start a new participant? This deletes the saved answers from this browser.')) onRestart()
-          }}
-        >
-          New participant
-        </button>
-      </div>
-    </Screen>
+    <>
+      <Screen title="Thank you">
+        <p>
+          You have finished the study. You solved {solved} of {TOTAL_ROUNDS} puzzles. Your participant code is{' '}
+          <strong>{s.participantId}</strong>.
+        </p>
+        <p>
+          Your answers are saved in this browser only. If a researcher asked you to take part, download your data
+          file and send it to them.
+        </p>
+        <div className="actions left">
+          <button className="primary" onClick={saveJson}>
+            Download my data (JSON)
+          </button>
+          <CsvDownloads studies={[s]} prefix={`tangram-${s.participantId}`} />
+        </div>
+        <div className="actions">
+          <a className="button" href="#/play">
+            Free play
+          </a>
+          <button
+            onClick={() => {
+              if (confirm('Start a new participant? This deletes the saved answers from this browser.')) onRestart()
+            }}
+          >
+            New participant
+          </button>
+        </div>
+      </Screen>
+      <section className="screen wide">
+        <h2>Your results next to the paper's</h2>
+        <ResultsTables agg={aggregate([s])} label="You" />
+      </section>
+    </>
   )
 }

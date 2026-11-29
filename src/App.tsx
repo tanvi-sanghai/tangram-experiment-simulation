@@ -1,13 +1,15 @@
 import { useEffect, useState } from 'react'
 import { FreePlay } from './FreePlay'
 import { useSensor } from './sensing/useSensor'
+import { ResearchView } from './study/ResearchView'
 import { StudyApp } from './study/StudyApp'
 
-type Route = 'home' | 'play' | 'study'
+type Route = 'home' | 'play' | 'study' | 'results'
 
 function routeFromHash(): Route {
   if (location.hash.startsWith('#/play')) return 'play'
   if (location.hash.startsWith('#/study')) return 'study'
+  if (location.hash.startsWith('#/results')) return 'results'
   return 'home'
 }
 
@@ -30,6 +32,9 @@ function Home() {
           <span>Pick any puzzle and assistance mode. Nothing is recorded beyond this page.</span>
         </a>
       </div>
+      <p className="note home-foot">
+        Researchers: <a href="#/results">combine participants' data files</a> into the paper's tables.
+      </p>
     </main>
   )
 }
@@ -47,5 +52,6 @@ export default function App() {
 
   if (route === 'play') return <FreePlay sensor={sensor} />
   if (route === 'study') return <StudyApp sensor={sensor} />
+  if (route === 'results') return <ResearchView />
   return <Home />
 }

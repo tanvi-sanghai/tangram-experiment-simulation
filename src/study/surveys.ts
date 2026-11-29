@@ -102,10 +102,16 @@ export const roundSurveyItems = (condition: Condition): ScaleItem[] =>
   condition === 'none' ? WORKLOAD_ITEMS : [...WORKLOAD_ITEMS, ...INTERVENTION_ITEMS]
 
 /**
- * Overall workload as in the paper: the mean of the six NASA-TLX items after
- * aligning their direction, so performance counts reversed (8 − rating).
+ * Mean burden B of the six NASA-TLX items after aligning their direction, so
+ * performance counts reversed (8 − rating). On the 1–7 scale.
  */
 export function overallWorkload(s: Scale): number {
   const aligned = WORKLOAD_ITEMS.map(({ key }) => (key === 'performance' ? 8 - s[key] : s[key]))
   return aligned.reduce((a, b) => a + b, 0) / aligned.length
 }
+
+/**
+ * The final paper's adapted, unweighted 0–100 workload score: (B − 1) × 100 / 6.
+ * Not the original weighted NASA-TLX.
+ */
+export const workload100 = (s: Scale) => ((overallWorkload(s) - 1) * 100) / 6

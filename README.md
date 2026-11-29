@@ -8,7 +8,7 @@ physical study are replaced by logic that runs in the page.
 
 ```bash
 npm install
-npm run dev      # http://localhost:5173  (#/study for the study, #/play for free play)
+npm run dev      # http://localhost:5173  (#/study, #/play, #/results)
 npm test         # geometry, puzzles, scoring, simulated play, hints, robot and sensing
 ```
 
@@ -77,6 +77,18 @@ reading with buttons to simulate a heart-rate rise or a signal dropout.
   trust and reliance items. Overall workload averages the six items with performance reversed, as in the paper.
 - Progress is saved in this browser after every step. A reload mid-puzzle restarts that puzzle and
   records the extra attempt. "Stop the study" deletes the saved answers.
+
+**Phase 6: data and results**
+- At the end of the study, participants can download their data: a JSON export (the full record,
+  re-loadable) and CSVs. The CSVs are rounds (outcome, help received, questionnaire answers, workload),
+  events (the full log) and participants (background and final answers).
+- The thank-you screen shows the participant's results next to the final paper's tables
+  (`src/study/paperResults.ts`, from `paper/aamas2027/main.tex` in the control app, n = 24): completion,
+  correct pieces, duration, workload items and 0–100 workload, assistance ratings, and end-of-study ratings.
+- `#/results` (for researchers) loads several participants' JSON files, computes the same tables the
+  paper's way (each participant's three puzzles averaged per condition, then mean and SD across
+  participants), and downloads pooled CSVs. Files are read in the browser and never uploaded.
+- The "scheduled" condition is labelled "Constant (every 30 s)", as in the final paper.
 
 ## Units
 

@@ -187,3 +187,28 @@ a.button { font-size: 14px; padding: 6px 12px; border: 1px solid #c9c3b6; border
 .likert-options label:has(input:focus-visible) { outline: 2px solid #2f6f9f; outline-offset: 2px; }
 .likert-anchors { display: flex; justify-content: space-between; gap: 16px; font-size: 12px; color: #6b665c; margin-top: 6px; }
 .likert-anchors span:last-child { text-align: right; }
+
+/* Results */
+.screen.wide { max-width: 1000px; }
+.actions.left { justify-content: flex-start; align-items: center; }
+.home-foot { margin-top: 28px; }
+.results h3 { font-size: 16px; margin: 22px 0 8px; }
+.results table { width: 100%; border-collapse: collapse; font-size: 14px; }
+.results table.narrow { width: auto; min-width: 420px; }
+.results th, .results td { padding: 6px 10px; border-bottom: 1px solid #eee8dc; text-align: left; }
+.results th { font-weight: 600; color: #4a463e; background: #faf8f3; }
+.results th.group { text-align: center; border-left: 1px solid #e3ddd0; }
+.results .num { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.results thead tr:nth-child(2) th:nth-child(odd) { border-left: 1px solid #e3ddd0; }
+.results tbody td:nth-child(even) { border-left: 1px solid #e3ddd0; }
+.results .paper { color: #8a857a; }
+.results tr.total td { font-weight: 600; }
+.results .note { margin-top: 14px; }
+.results { overflow-x: auto; }
+label.button.file { position: relative; cursor: pointer; }
+label.button.file input { position: absolute; inset: 0; opacity: 0; cursor: pointer; }
+label.button { font-size: 14px; padding: 6px 12px; border: 1px solid #2f6f9f; border-radius: 6px; background: #2f6f9f; color: #fff; }
+.file-list { font-size: 14px; padding-left: 20px; }
+.file-list li.bad { color: #c0433a; }
+.results table:not(.narrow) { table-layout: fixed; }
+.results table:not(.narrow) thead tr:first-child th:first-child { width: 22%; }
