@@ -4,7 +4,8 @@ import { PIECES, worldVertices, type PieceState } from '../geometry/pieces'
 import { vertexCentroid } from '../geometry/polygon'
 import { add, dist, pt } from '../geometry/vec'
 import { PUZZLES } from '../puzzles/puzzles'
-import { initialPieces, settle } from './useTangram'
+import { initialPieces } from './layout'
+import { settle } from './useTangram'
 
 /** Small deterministic random generator so failures reproduce. */
 function rng(seed: number) {

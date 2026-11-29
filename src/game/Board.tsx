@@ -3,7 +3,11 @@ import { PIECE_BY_ID, worldVertices, type PieceId } from '../geometry/pieces'
 import { bbox, type Polygon } from '../geometry/polygon'
 import { sub, type Point } from '../geometry/vec'
 import type { Puzzle } from '../puzzles/puzzles'
-import { BOARD, type useTangram } from './useTangram'
+import { ARM } from '../assist/robot'
+import { RobotArm } from '../assist/RobotArm'
+import type { Assistance } from '../assist/useAssistance'
+import type { Game } from './useTangram'
+import { BOARD, DELIVERY, TRAY } from './layout'
 
 const points = (poly: Polygon) => poly.map((p) => `${p.x},${p.y}`).join(' ')
 
@@ -33,9 +37,13 @@ function TargetCard({ puzzle }: { puzzle: Puzzle }) {
   )
 }
 
-type Game = ReturnType<typeof useTangram>
+interface BoardProps {
+  puzzle: Puzzle
+  game: Game
+  assistance?: Assistance
+}
 
-export function Board({ puzzle, game }: { puzzle: Puzzle; game: Game }) {
+export function Board({ puzzle, game, assistance }: BoardProps) {
   const svgRef = useRef<SVGSVGElement>(null)
   const grab = useRef<Point>({ x: 0, y: 0 })
 
@@ -74,15 +82,24 @@ export function Board({ puzzle, game }: { puzzle: Puzzle; game: Game }) {
       aria-label="Tangram board"
     >
       <rect className="board-bg" width={BOARD.width} height={BOARD.height} />
-      <rect className="tray" x={0.2} y={7.6} width={BOARD.width - 0.4} height={3.2} rx={0.2} />
+      <rect className="tray" x={TRAY.x} y={TRAY.y} width={TRAY.width} height={TRAY.height} rx={0.2} />
       <TargetCard puzzle={puzzle} />
-      {game.pieces.map((piece) => {
-        const def = PIECE_BY_ID[piece.id]
-        const isSelected = game.selected === piece.id
+      {assistance?.enabled && (
+        <g className="delivery">
+          <rect x={DELIVERY.x} y={DELIVERY.y} width={DELIVERY.width} height={DELIVERY.height} rx={0.2} />
+          <text x={DELIVERY.x + 0.25} y={DELIVERY.y + 0.5}>Robot delivery</text>
+        </g>
+      )}
+      {game.pieces.map((p) => {
+        const def = PIECE_BY_ID[p.id]
+        const isSelected = game.selected === p.id
+        // While the robot holds a piece it is drawn at the gripper.
+        const carried = assistance?.carrying?.id === p.id
+        const piece = carried ? { ...p, pos: assistance!.carrying!.pos } : p
         return (
           <polygon
             key={piece.id}
-            className={`piece${isSelected ? ' selected' : ''}${game.dragging === piece.id ? ' dragging' : ''}`}
+            className={`piece${isSelected ? ' selected' : ''}${game.dragging === piece.id ? ' dragging' : ''}${carried ? ' carried' : ''}`}
             points={points(worldVertices(piece))}
             fill={def.color}
             onPointerDown={(e) => onPiecePointerDown(e, piece.id)}
@@ -91,6 +108,9 @@ export function Board({ puzzle, game }: { puzzle: Puzzle; game: Game }) {
           />
         )
       })}
+      {assistance?.enabled && (
+        <RobotArm hand={assistance.robot?.hand ?? ARM.rest} closed={assistance.robot?.closed ?? false} />
+      )}
     </svg>
   )
 }

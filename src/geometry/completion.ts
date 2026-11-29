@@ -56,9 +56,16 @@ function sameVertices(a: Polygon, b: Polygon, tol: number): boolean {
   return a.length === b.length && a.every((p) => b.some((q) => dist(p, q) < tol))
 }
 
-function matchAtOffset(slots: Slot[], pieces: PieceState[], offset: Point, tol: number): Set<PieceId> {
+/** Which stored-solution slot each correctly placed piece fills. */
+export interface SolutionMatch {
+  slotOf: Map<PieceId, number>
+  /** Where the stored solution sits on the board for this match (null when nothing matches). */
+  offset: Point | null
+}
+
+function matchAtOffset(slots: Slot[], pieces: PieceState[], offset: Point, tol: number): Map<PieceId, number> {
   const used = new Set<number>()
-  const result = new Set<PieceId>()
+  const result = new Map<PieceId, number>()
   for (const piece of pieces) {
     const verts = worldVertices(piece)
     const type = PIECE_BY_ID[piece.id].type
@@ -67,7 +74,7 @@ function matchAtOffset(slots: Slot[], pieces: PieceState[], offset: Point, tol: 
     )
     if (idx >= 0) {
       used.add(idx)
-      result.add(piece.id)
+      result.set(piece.id, idx)
     }
   }
   return result
@@ -76,14 +83,14 @@ function matchAtOffset(slots: Slot[], pieces: PieceState[], offset: Point, tol: 
 /**
  * The largest set of pieces that sit in the stored solution's slots for some
  * placement of that solution on the board. Same-type pieces are interchangeable.
- * Used for partial-progress scoring and, later, hint selection. Never shown to
- * the participant.
+ * Used for partial-progress scoring and hint selection. Never shown to the
+ * participant.
  *
  * Position on the board is free, so correctness is about pieces relative to
  * each other: a lone piece always "fits" somewhere and scores nothing.
  */
-export function correctlyPlaced(slots: Slot[], pieces: PieceState[], tol = 0.08): Set<PieceId> {
-  let best = new Set<PieceId>()
+export function matchSolution(slots: Slot[], pieces: PieceState[], tol = 0.08): SolutionMatch {
+  let best: SolutionMatch = { slotOf: new Map(), offset: null }
   const tried: Point[] = []
   for (const piece of pieces) {
     const type = PIECE_BY_ID[piece.id].type
@@ -95,10 +102,14 @@ export function correctlyPlaced(slots: Slot[], pieces: PieceState[], tol = 0.08)
           if (tried.some((t) => dist(t, offset) < 1e-3)) continue
           tried.push(offset)
           const match = matchAtOffset(slots, pieces, offset, tol)
-          if (match.size > best.size) best = match
+          if (match.size > best.slotOf.size) best = { slotOf: match, offset }
         }
       }
     }
   }
-  return best.size >= 2 ? best : new Set()
+  return best.slotOf.size >= 2 ? best : { slotOf: new Map(), offset: null }
+}
+
+export function correctlyPlaced(slots: Slot[], pieces: PieceState[], tol = 0.08): Set<PieceId> {
+  return new Set(matchSolution(slots, pieces, tol).slotOf.keys())
 }

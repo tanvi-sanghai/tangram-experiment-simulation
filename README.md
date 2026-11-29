@@ -9,11 +9,11 @@ physical study are replaced by logic that runs in the page.
 ```bash
 npm install
 npm run dev      # http://localhost:5173
-npm test         # geometry, puzzle-definition, scoring and simulated-play tests
+npm test         # geometry, puzzles, scoring, simulated play, hints and robot
 ```
 
 Debug URL options: `?debug` shows the hidden correct-piece score and active time;
-`?debug&round=20` shortens rounds to 20 seconds.
+`?debug&round=20` shortens rounds to 20 seconds. Debug mode also shows the round's event log.
 
 ## Status
 
@@ -32,6 +32,20 @@ Debug URL options: `?debug` shows the hidden correct-piece score and active time
   records which coloured piece the sheet puts there, for colour-based hints later.
 - Five-minute rounds with a pause-adjusted clock (P to pause; the board is hidden while paused).
   A round ends as solved or time's up, recording active time and correct pieces.
+
+**Phase 3: assistance**
+- Assistance selector: none, or scheduled (every 30 s of active time, nine offers per
+  five-minute round). Adaptive comes in Phase 4.
+- Hint engine (`src/assist/hints.ts`) picks the next useful hint from the study's own library
+  (`src/assist/hintLibrary.ts`, from the control app's `config/study.json`): a hint is used once,
+  and only while a piece it names (by colour) is not yet in place. When the library runs out,
+  and on the practice puzzle, it generates a hint for an empty slot next to placed pieces.
+- Each hint comes with a chime. If a piece the hint is about is still in the tray, an on-screen
+  arm brings it to the delivery area without turning it, as the physical arm did. The round
+  clock pauses while the arm moves.
+- Help waits for any drag in progress to end. Detection and delivery times are logged separately.
+- Every round keeps an append-only event log: moves, rotations, flips, pauses, hints, robot
+  fetches and the outcome.
 
 ## Units
 

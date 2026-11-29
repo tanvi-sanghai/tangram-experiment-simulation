@@ -1,25 +1,14 @@
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { correctlyPlaced, isSolved } from '../geometry/completion'
-import { PIECES, worldVertices, type PieceId, type PieceState } from '../geometry/pieces'
+import { worldVertices, type PieceId, type PieceState } from '../geometry/pieces'
 import { snapPiece } from '../geometry/snapping'
 import { add, pt, type Point } from '../geometry/vec'
 import type { Puzzle } from '../puzzles/puzzles'
-
-/** Board size in world units (1 unit = side of the square piece). */
-export const BOARD = { width: 20, height: 11 }
+import type { GameEvent } from './events'
+import { BOARD, initialPieces } from './layout'
 
 /** Each puzzle is allotted five minutes, as in the study. */
 export const ROUND_MS = 5 * 60 * 1000
-
-/** Where the tray holds each piece at the start (centroid positions). */
-const TRAY_Y = 9.2
-const TRAY_X: Record<PieceId, number> = {
-  L1: 1.9, L2: 4.9, M: 7.6, S1: 9.8, S2: 11.6, SQ: 13.6, P: 16,
-}
-
-export function initialPieces(): PieceState[] {
-  return PIECES.map((p) => ({ id: p.id, pos: pt(TRAY_X[p.id], TRAY_Y), rot: 0, flipped: false }))
-}
 
 const LATTICE = { step: 0.5, origin: pt(0, 0) }
 
@@ -54,31 +43,54 @@ export interface RoundOutcome {
   correctPieces: number
 }
 
+/** Why the clock is stopped: the player paused, or an intervention (robot moving) is running. */
+export type PauseReason = 'user' | 'assist'
+
+const round3 = (v: number) => Math.round(v * 1000) / 1000
+
 export function useTangram(puzzle: Puzzle, roundMs = ROUND_MS) {
   // Array order is drawing order: the last piece is on top.
   const [pieces, setPieces] = useState<PieceState[]>(initialPieces)
   const [selected, setSelected] = useState<PieceId | null>(null)
   const [dragging, setDragging] = useState<PieceId | null>(null)
   const [clock, setClock] = useState<Clock>(() => ({ banked: 0, runningSince: Date.now() }))
+  const [pauseReason, setPauseReason] = useState<PauseReason | null>(null)
   const [outcome, setOutcome] = useState<RoundOutcome | null>(null)
   const [now, setNow] = useState(() => Date.now())
 
-  const paused = clock.runningSince === null && outcome === null
+  // Append-only record of the round. Kept in a ref: logging never triggers a render.
+  const events = useRef<GameEvent[]>([])
+  const clockRef = useRef(clock)
+  clockRef.current = clock
+  const log = useCallback(
+    (kind: string, data: Record<string, unknown> = {}) => {
+      const wall = Date.now()
+      events.current.push({ t: Math.min(roundMs, clockMs(clockRef.current, wall)), wall, kind, ...data })
+    },
+    [roundMs],
+  )
+  useEffect(() => {
+    if (events.current.length === 0) log('round_start', { puzzle: puzzle.id, roundMs })
+  }, [log, puzzle, roundMs])
+
+  const paused = pauseReason === 'user' && outcome === null
   const activeMs = Math.min(roundMs, clockMs(clock, now))
 
   const finish = useCallback(
     (result: RoundOutcome['result'], ps: PieceState[]) => {
       const t = Date.now()
-      setClock((c) => ({ banked: clockMs(c, t), runningSince: null }))
-      setOutcome({
+      const o = {
         result,
         activeMs: Math.min(roundMs, clockMs(clock, t)),
         correctPieces: correctlyPlaced(puzzle.slots, ps).size,
-      })
+      }
+      setClock((c) => ({ banked: clockMs(c, t), runningSince: null }))
+      setOutcome(o)
       setSelected(null)
       setDragging(null)
+      log('round_end', { ...o })
     },
-    [clock, puzzle, roundMs],
+    [clock, puzzle, roundMs, log],
   )
 
   // Tick the display and end the round when time runs out.
@@ -96,19 +108,29 @@ export function useTangram(puzzle: Puzzle, roundMs = ROUND_MS) {
     if (!dragging && outcome === null && isSolved(puzzle.slots, pieces)) finish('solved', pieces)
   }, [pieces, dragging, outcome, puzzle, finish])
 
-  const locked = outcome !== null || paused
+  const locked = outcome !== null || pauseReason !== null
 
-  const pause = useCallback(() => {
-    if (outcome) return
-    const t = Date.now()
-    setClock((c) => (c.runningSince === null ? c : { banked: clockMs(c, t), runningSince: null }))
-    setDragging(null)
-  }, [outcome])
+  const pause = useCallback(
+    (reason: PauseReason = 'user') => {
+      if (outcome || pauseReason) return
+      const t = Date.now()
+      setClock((c) => (c.runningSince === null ? c : { banked: clockMs(c, t), runningSince: null }))
+      setPauseReason(reason)
+      setDragging(null)
+      log('pause', { reason })
+    },
+    [outcome, pauseReason, log],
+  )
 
-  const resume = useCallback(() => {
-    if (outcome) return
-    setClock((c) => (c.runningSince === null ? { ...c, runningSince: Date.now() } : c))
-  }, [outcome])
+  const resume = useCallback(
+    (reason: PauseReason = 'user') => {
+      if (outcome || pauseReason !== reason) return
+      log('resume', { reason })
+      setClock((c) => (c.runningSince === null ? { ...c, runningSince: Date.now() } : c))
+      setPauseReason(null)
+    },
+    [outcome, pauseReason, log],
+  )
 
   const startDrag = useCallback(
     (id: PieceId) => {
@@ -127,26 +149,37 @@ export function useTangram(puzzle: Puzzle, roundMs = ROUND_MS) {
 
   const endDrag = useCallback(() => {
     if (!dragging) return
-    setPieces((ps) => settle(ps, dragging))
+    const next = settle(pieces, dragging)
+    const p = next.find((q) => q.id === dragging)!
+    setPieces(next)
     setDragging(null)
-  }, [dragging])
+    log('move', { piece: dragging, x: round3(p.pos.x), y: round3(p.pos.y) })
+  }, [dragging, pieces, log])
 
   const transformSelected = useCallback(
-    (change: (p: PieceState) => PieceState) => {
+    (kind: string, change: (p: PieceState) => PieceState) => {
       if (!selected || locked) return
-      setPieces((ps) => settle(ps.map((p) => (p.id === selected ? change(p) : p)), selected))
+      const next = settle(pieces.map((p) => (p.id === selected ? change(p) : p)), selected)
+      const p = next.find((q) => q.id === selected)!
+      setPieces(next)
+      log(kind, { piece: selected, rot: p.rot, flipped: p.flipped, x: round3(p.pos.x), y: round3(p.pos.y) })
     },
-    [selected, locked],
+    [selected, locked, pieces, log],
   )
 
   const rotate = useCallback(
-    (dir: 1 | -1) => transformSelected((p) => ({ ...p, rot: (p.rot + dir + 8) % 8 })),
+    (dir: 1 | -1) => transformSelected('rotate', (p) => ({ ...p, rot: (p.rot + dir + 8) % 8 })),
     [transformSelected],
   )
   const flip = useCallback(
-    () => transformSelected((p) => ({ ...p, flipped: !p.flipped })),
+    () => transformSelected('flip', (p) => ({ ...p, flipped: !p.flipped })),
     [transformSelected],
   )
+
+  /** Put a piece somewhere without the player (the robot delivering it). */
+  const placePiece = useCallback((id: PieceId, pos: Point) => {
+    setPieces((ps) => [...ps.filter((p) => p.id !== id), { ...ps.find((p) => p.id === id)!, pos }])
+  }, [])
 
   return {
     pieces,
@@ -158,12 +191,18 @@ export function useTangram(puzzle: Puzzle, roundMs = ROUND_MS) {
     endDrag,
     rotate,
     flip,
+    placePiece,
     activeMs,
     remainingMs: roundMs - activeMs,
     paused,
+    pauseReason,
     pause,
     resume,
     outcome,
     locked,
+    events: events.current,
+    log,
   }
 }
+
+export type Game = ReturnType<typeof useTangram>
