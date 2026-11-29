@@ -12,6 +12,19 @@ npm run dev      # http://localhost:5173  (#/study, #/play, #/results)
 npm test         # geometry, puzzles, scoring, simulated play, hints, robot and sensing
 ```
 
+Production build: `npm run build` (output in `dist/`, relative paths, works at any address).
+`npm run preview` serves it locally.
+
+## Running the study
+
+The site is static: `npm run build` produces `dist/`, which any web host can serve.
+
+- Best on a laptop or tablet. Phones held upright get a notice to turn sideways.
+- The Bluetooth heart-rate option needs Chrome or Edge, on `localhost` or HTTPS.
+- Answers stay in each participant's browser. Participants download a JSON file at the end and
+  send it to the researcher, who combines the files at `#/results`. Exports record the round length
+  and debug mode, and `#/results` flags test runs.
+
 Debug URL options: `?debug` shows the hidden correct-piece score and active time;
 `?debug&round=20` shortens rounds to 20 seconds. Debug mode also shows the round's event log and, in the adaptive condition, the detector's
 reading with buttons to simulate a heart-rate rise or a signal dropout.
@@ -89,6 +102,13 @@ reading with buttons to simulate a heart-rate rise or a signal dropout.
   paper's way (each participant's three puzzles averaged per condition, then mean and SD across
   participants), and downloads pooled CSVs. Files are read in the browser and never uploaded.
 - The "scheduled" condition is labelled "Constant (every 30 s)", as in the final paper.
+
+**Phase 7: polish**
+- Touch: keyboard hints are hidden on touch screens, double-tap rotates, and controls get larger.
+- Small screens: tighter layout, plus a notice on phones held upright.
+- Page description, theme colour and a tangram icon.
+- Relative build paths, so `dist/` works at any address.
+- Each study records its round length and debug mode, so test runs can't pass as real data.
 
 ## Units
 

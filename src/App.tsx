@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
 import { FreePlay } from './FreePlay'
+import { SmallScreenNotice } from './SmallScreenNotice'
 import { useSensor } from './sensing/useSensor'
 import { ResearchView } from './study/ResearchView'
 import { StudyApp } from './study/StudyApp'
@@ -50,8 +51,18 @@ export default function App() {
     return () => window.removeEventListener('hashchange', onHash)
   }, [])
 
-  if (route === 'play') return <FreePlay sensor={sensor} />
-  if (route === 'study') return <StudyApp sensor={sensor} />
-  if (route === 'results') return <ResearchView />
-  return <Home />
+  return (
+    <>
+      {route !== 'results' && <SmallScreenNotice />}
+      {route === 'play' ? (
+        <FreePlay sensor={sensor} />
+      ) : route === 'study' ? (
+        <StudyApp sensor={sensor} />
+      ) : route === 'results' ? (
+        <ResearchView />
+      ) : (
+        <Home />
+      )}
+    </>
+  )
 }

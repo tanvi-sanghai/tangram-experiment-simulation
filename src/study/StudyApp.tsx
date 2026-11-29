@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useReducer, useRef, useState } from 'react'
-import { formatTime, DEBUG } from '../config'
+import { DEBUG, formatTime, ROUND_LENGTH_MS } from '../config'
 import { GameView } from '../game/GameView'
 import type { GameEvent } from '../game/events'
 import type { RoundOutcome } from '../game/useTangram'
@@ -47,12 +47,18 @@ function startingParticipantId(): string {
   return fromUrl?.trim() || newParticipantId()
 }
 
+const newStudy = () =>
+  initialStudy(startingParticipantId(), STUDY_PUZZLES.map((p) => p.id), new Date(), {
+    roundMs: ROUND_LENGTH_MS,
+    debug: DEBUG,
+  })
+
 function useStudy() {
   const [state, dispatch] = useReducer(
     (s: StudyState | null, a: StudyAction | { type: 'reset' }) =>
-      a.type === 'reset' ? initialStudy(startingParticipantId(), STUDY_PUZZLES.map((p) => p.id)) : s && studyReducer(s, a),
+      a.type === 'reset' ? newStudy() : s && studyReducer(s, a),
     null,
-    () => loadStudy() ?? initialStudy(startingParticipantId(), STUDY_PUZZLES.map((p) => p.id)),
+    () => loadStudy() ?? newStudy(),
   )
   useEffect(() => {
     if (state) saveStudy(state)

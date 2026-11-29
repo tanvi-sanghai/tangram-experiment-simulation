@@ -50,6 +50,8 @@ export interface StudyState {
   finalSurvey?: { answers: Scale; comment: string }
   startedAt: string
   finishedAt?: string
+  /** Round length and debug mode in force when the study started (non-standard values mark test runs). */
+  settings?: { roundMs: number; debug: boolean }
 }
 
 export type StudyAction =
@@ -64,8 +66,14 @@ export type StudyAction =
   | { type: 'round-survey'; answers: Scale }
   | { type: 'final-survey'; answers: Scale; comment: string }
 
-export function initialStudy(participantId: string, puzzleIds: string[], now = new Date()): StudyState {
+export function initialStudy(
+  participantId: string,
+  puzzleIds: string[],
+  now = new Date(),
+  settings?: StudyState['settings'],
+): StudyState {
   return {
+    settings,
     version: 1,
     participantId,
     schedule: buildSchedule(puzzleIds, participantId),

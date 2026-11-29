@@ -212,3 +212,15 @@ label.button { font-size: 14px; padding: 6px 12px; border: 1px solid #2f6f9f; bo
 .file-list li.bad { color: #c0433a; }
 .results table:not(.narrow) { table-layout: fixed; }
 .results table:not(.narrow) thead tr:first-child th:first-child { width: 22%; }
+
+/* Touch and small screens */
+.small-screen { margin: 0; padding: 8px 16px; background: #fff4d6; color: #6b4a00; font-size: 14px; text-align: center; }
+@media (pointer: coarse) {
+  kbd { display: none; }
+  button, select { padding: 9px 14px; }
+}
+@media (max-width: 700px) {
+  main { padding: 12px 12px 28px; }
+  .screen { padding: 18px 16px; margin: 12px auto; }
+  .likert-options { gap: 4px; }
+}

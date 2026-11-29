@@ -86,11 +86,11 @@ export function eventsCsv(studies: StudyState[]): string {
 export function participantsCsv(studies: StudyState[]): string {
   const finalKeys = FINAL_ITEMS.map((i) => i.key)
   const header = [
-    'participant', 'started_at', 'finished_at', 'condition_order', 'seed', 'signal', 'age', 'gender',
+    'participant', 'started_at', 'finished_at', 'round_ms', 'debug', 'condition_order', 'seed', 'signal', 'age', 'gender',
     'gender_self_describe', 'expected_efficacy', 'practice_result', 'rounds_completed', ...finalKeys, 'comment',
   ]
   const rows = studies.map((s) => [
-    s.participantId, s.startedAt, s.finishedAt, s.schedule.conditionOrder.join('>'), s.schedule.seed, s.signal,
+    s.participantId, s.startedAt, s.finishedAt, s.settings?.roundMs, s.settings?.debug, s.schedule.conditionOrder.join('>'), s.schedule.seed, s.signal,
     s.profile?.age, s.profile?.gender, s.profile?.genderSelfDescribe, s.profile?.expectedEfficacy,
     s.practice?.result, s.rounds.length, ...finalKeys.map((k) => s.finalSurvey?.answers[k]), s.finalSurvey?.comment,
   ])

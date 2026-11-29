@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import { ROUND_MS } from '../game/useTangram'
 import { download, eventsCsv, participantsCsv, parseStudyFile, roundsCsv } from './export'
 import { loadStudy, type StudyState } from './flow'
 import { aggregate } from './results'
@@ -52,6 +53,7 @@ export function ResearchView() {
   for (const f of files) if (f.study) byId.set(f.study.participantId, f.study)
   const studies = [...byId.values()]
   const duplicates = files.filter((f) => f.study).length + (includeSaved && saved ? 1 : 0) - studies.length
+  const testRuns = studies.filter((s) => s.settings && (s.settings.debug || s.settings.roundMs !== ROUND_MS))
 
   return (
     <main className="study">
@@ -91,6 +93,11 @@ export function ResearchView() {
           </ul>
         )}
         {duplicates > 0 && <p className="note">{duplicates} file(s) repeated a participant code; the last one loaded is used.</p>}
+        {testRuns.length > 0 && (
+          <p className="errors">
+            Test runs included (debug mode or non-standard round length): {testRuns.map((s) => s.participantId).join(', ')}.
+          </p>
+        )}
         {studies.length > 0 && (
           <>
             <h2>

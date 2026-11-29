@@ -133,7 +133,7 @@ export function GameView({ puzzle, condition, sensor, onNext, nextLabel = 'Next 
         </button>
       </div>
       <p className="help">
-        Build the target shape anywhere on the board within five minutes. Double-click a piece to rotate it.
+        Build the target shape anywhere on the board within five minutes. Double-click (or double-tap) a piece to rotate it.
         Pieces snap together when their corners are close.
       </p>
       {DEBUG && condition === 'adaptive' && <DetectorPanel sensor={sensor} detector={assistance.detector} />}
