@@ -5,28 +5,19 @@ import { Board } from './game/Board'
 import { useTangram } from './game/useTangram'
 import { PUZZLES, type Puzzle } from './puzzles/puzzles'
 
-const DEBUG = new URLSearchParams(location.search).has('debug')
+const params = new URLSearchParams(location.search)
+const DEBUG = params.has('debug')
+/** Debug only: ?debug&round=20 shortens rounds to 20 seconds for testing. */
+const ROUND_OVERRIDE_MS = DEBUG && params.get('round') ? Number(params.get('round')) * 1000 : undefined
 
 function formatTime(ms: number) {
-  const s = Math.floor(ms / 1000)
+  const s = Math.ceil(ms / 1000)
   return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`
 }
 
-function useNow(running: boolean) {
-  const [now, setNow] = useState(() => Date.now())
-  useEffect(() => {
-    if (!running) return
-    const t = setInterval(() => setNow(Date.now()), 250)
-    return () => clearInterval(t)
-  }, [running])
-  return now
-}
-
-function Game({ puzzle }: { puzzle: Puzzle }) {
-  const game = useTangram(puzzle)
-  const now = useNow(!game.locked)
-  const elapsed = (game.solvedAt ?? now) - game.startedAt
-  const { rotate, flip, select } = game
+function Game({ puzzle, onNext }: { puzzle: Puzzle; onNext?: () => void }) {
+  const game = useTangram(puzzle, ROUND_OVERRIDE_MS)
+  const { rotate, flip, select, pause, resume, paused, outcome } = game
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
@@ -36,27 +27,48 @@ function Game({ puzzle }: { puzzle: Puzzle }) {
       else if (k === 'q') rotate(-1)
       else if (k === 'f') flip()
       else if (k === 'escape') select(null)
+      else if (k === 'p') (paused ? resume : pause)()
       else return
       e.preventDefault()
     }
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
-  }, [rotate, flip, select])
+  }, [rotate, flip, select, pause, resume, paused])
 
   const selectedDef = game.selected ? PIECE_BY_ID[game.selected] : null
+  const lowTime = !outcome && game.remainingMs <= 30_000
 
   return (
     <>
       <div className="status">
-        <span className="timer" aria-label="Time">{formatTime(elapsed)}</span>
-        {game.locked && <span className="solved">Solved in {formatTime(elapsed)}</span>}
+        <span className={`timer${lowTime ? ' low' : ''}`} aria-label="Time left">
+          {formatTime(game.remainingMs)}
+        </span>
+        {!outcome && (
+          <button onClick={paused ? resume : pause}>
+            {paused ? '▶ Resume' : '❚❚ Pause'} <kbd>P</kbd>
+          </button>
+        )}
+        {outcome?.result === 'solved' && (
+          <span className="result solved">Solved in {formatTime(outcome.activeMs)}</span>
+        )}
+        {outcome?.result === 'timeout' && <span className="result timeout">Time's up</span>}
+        {outcome && onNext && <button onClick={onNext}>Next puzzle →</button>}
         {DEBUG && (
           <span className="debug">
-            correct pieces: {correctlyPlaced(puzzle.slots, game.pieces).size}/7
+            correct pieces: {outcome?.correctPieces ?? correctlyPlaced(puzzle.slots, game.pieces).size}/7
+            {' · '}active {(game.activeMs / 1000).toFixed(1)} s
           </span>
         )}
       </div>
-      <Board puzzle={puzzle} game={game} />
+      <div className="board-wrap">
+        <Board puzzle={puzzle} game={game} />
+        {paused && (
+          <button className="paused-overlay" onClick={resume}>
+            Paused. Click to resume.
+          </button>
+        )}
+      </div>
       <div className="toolbar">
         <span className="selection">
           {selectedDef ? `Selected: ${selectedDef.colorName} ${selectedDef.type}` : 'Click a piece to select it'}
@@ -72,7 +84,7 @@ function Game({ puzzle }: { puzzle: Puzzle }) {
         </button>
       </div>
       <p className="help">
-        Drag pieces to build the target shape anywhere on the board. Double-click a piece to rotate it.
+        Build the target shape anywhere on the board within five minutes. Double-click a piece to rotate it.
         Pieces snap together when their corners are close.
       </p>
     </>
@@ -80,9 +92,10 @@ function Game({ puzzle }: { puzzle: Puzzle }) {
 }
 
 export default function App() {
-  const [puzzleId, setPuzzleId] = useState(PUZZLES[0].id)
+  const [index, setIndex] = useState(0)
   const [round, setRound] = useState(0)
-  const puzzle = PUZZLES.find((p) => p.id === puzzleId)!
+  const puzzle = PUZZLES[index]
+  const next = index + 1 < PUZZLES.length ? () => setIndex(index + 1) : undefined
 
   return (
     <main>
@@ -90,18 +103,18 @@ export default function App() {
         <h1>Tangram</h1>
         <label>
           Puzzle{' '}
-          <select value={puzzleId} onChange={(e) => setPuzzleId(e.target.value)}>
-            {PUZZLES.map((p) => (
-              <option key={p.id} value={p.id}>
+          <select value={index} onChange={(e) => setIndex(Number(e.target.value))}>
+            {PUZZLES.map((p, i) => (
+              <option key={p.id} value={i}>
                 {p.name}
               </option>
             ))}
           </select>
         </label>
-        <button onClick={() => setRound((r) => r + 1)}>Reset</button>
+        <button onClick={() => setRound((r) => r + 1)}>Restart</button>
       </header>
       {/* A new key remounts the game, which resets pieces and timer. */}
-      <Game key={`${puzzleId}-${round}`} puzzle={puzzle} />
+      <Game key={`${puzzle.id}-${round}`} puzzle={puzzle} onNext={next} />
     </main>
   )
 }
