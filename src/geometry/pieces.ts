@@ -37,15 +37,16 @@ function centred(poly: Polygon): Polygon {
   return poly.map((p) => tidy(sub(p, c)))
 }
 
-// Colours follow the physical set used in the study (config/study.json of the control app).
+// Colour names follow the physical set used in the study (config/study.json of the control app);
+// the hints refer to pieces by these names.
 export const PIECES: PieceDef[] = [
-  { id: 'L1', type: 'large', colorName: 'blue', color: '#2f6f9f', shape: centred(RAW.large) },
-  { id: 'L2', type: 'large', colorName: 'orange', color: '#e07a3f', shape: centred(RAW.large) },
-  { id: 'M', type: 'medium', colorName: 'pink', color: '#d6699e', shape: centred(RAW.medium) },
-  { id: 'S1', type: 'small', colorName: 'red', color: '#c0433a', shape: centred(RAW.small) },
-  { id: 'S2', type: 'small', colorName: 'purple', color: '#7a4fa0', shape: centred(RAW.small) },
-  { id: 'SQ', type: 'square', colorName: 'green', color: '#3f8f5c', shape: centred(RAW.square) },
-  { id: 'P', type: 'parallelogram', colorName: 'yellow', color: '#d3a53a', shape: centred(RAW.parallelogram) },
+  { id: 'L1', type: 'large', colorName: 'blue', color: '#3f7fd0', shape: centred(RAW.large) },
+  { id: 'L2', type: 'large', colorName: 'orange', color: '#f08a48', shape: centred(RAW.large) },
+  { id: 'M', type: 'medium', colorName: 'pink', color: '#e77fb0', shape: centred(RAW.medium) },
+  { id: 'S1', type: 'small', colorName: 'red', color: '#e2554a', shape: centred(RAW.small) },
+  { id: 'S2', type: 'small', colorName: 'purple', color: '#8f66d0', shape: centred(RAW.small) },
+  { id: 'SQ', type: 'square', colorName: 'green', color: '#46b07a', shape: centred(RAW.square) },
+  { id: 'P', type: 'parallelogram', colorName: 'yellow', color: '#f3c24f', shape: centred(RAW.parallelogram) },
 ]
 
 export const PIECE_BY_ID: Record<PieceId, PieceDef> = Object.fromEntries(

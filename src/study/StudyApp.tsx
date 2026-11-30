@@ -41,7 +41,7 @@ import {
 /** Pause after a round ends so the player sees the result before the questionnaire. */
 const RESULT_PAUSE_MS = 1500
 
-/** A researcher can set the participant code with ?participant=P07 (it picks the condition order). */
+/** A researcher can set the participant code with ?participant=P07. */
 function startingParticipantId(): string {
   const fromUrl = new URLSearchParams(location.search).get('participant')
   return fromUrl?.trim() || newParticipantId()
@@ -116,7 +116,13 @@ function Step({ s, dispatch, sensor }: { s: StudyState; dispatch: Dispatch; sens
     case 'sensor':
       return <SensorSetup sensor={sensor} onDone={(signal) => dispatch({ type: 'sensor', signal })} />
     case 'practice':
-      return <Practice sensor={sensor} onDone={(outcome) => dispatch({ type: 'practice-done', outcome })} />
+      return (
+        <Practice
+          sensor={sensor}
+          onDone={(outcome) => dispatch({ type: 'practice-done', outcome })}
+          onSkip={() => dispatch({ type: 'practice-skipped' })}
+        />
+      )
     case 'session-intro':
       return <SessionIntro session={step.session} onStart={() => dispatch({ type: 'session-start' })} />
     case 'round':
@@ -300,13 +306,18 @@ function SensorSetup({ sensor, onDone }: { sensor: Sensor; onDone: (signal: Sign
   )
 }
 
-function Practice({ sensor, onDone }: { sensor: Sensor; onDone: (o: RoundOutcome) => void }) {
+function Practice({ sensor, onDone, onSkip }: { sensor: Sensor; onDone: (o: RoundOutcome) => void; onSkip: () => void }) {
   const [outcome, setOutcome] = useState<RoundOutcome | null>(null)
   return (
     <>
       <div className="round-heading">
         <h2>Practice puzzle</h2>
         <span>No assistance. This one is not scored; try the controls.</span>
+        {!outcome && (
+          <button className="skip" onClick={onSkip}>
+            Skip practice →
+          </button>
+        )}
       </div>
       <GameView
         puzzle={PRACTICE_PUZZLE}

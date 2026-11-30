@@ -1,9 +1,10 @@
 import type { Condition } from '../assist/schedule'
 
 /**
- * Counterbalancing and puzzle assignment, ported from the control app's
+ * Condition order and puzzle assignment, based on the control app's
  * src/study-design.js. Its condition names map to ours: control → none,
- * constant → scheduled, adaptive → adaptive.
+ * constant → scheduled, adaptive → adaptive. The lab cycled participants
+ * through the six orders by number; here each participant gets one at random.
  */
 
 export const CONDITION_ORDERS: Condition[][] = [
@@ -25,11 +26,6 @@ export function participantNumber(participantId: string): number {
   return m ? Math.max(1, Number(m[1])) : 1
 }
 
-/** Participants cycle through the six orders by number, as in the lab study. */
-export function conditionOrderFor(participantId: string): Condition[] {
-  return [...CONDITION_ORDERS[(participantNumber(participantId) - 1) % CONDITION_ORDERS.length]]
-}
-
 /**
  * Deterministic random numbers from a string seed. The lab app hashed the seed
  * with SHA-256; this uses FNV-1a (synchronous in the browser) feeding the same
@@ -49,6 +45,15 @@ export function seededRandom(seed: string): () => number {
     v ^= v + Math.imul(v ^ (v >>> 7), v | 61)
     return ((v ^ (v >>> 14)) >>> 0) / 4294967296
   }
+}
+
+/**
+ * A random order of the three conditions for one participant, each of the six
+ * orders equally likely. Seeded, so the same participant always gets the same order.
+ */
+export function conditionOrderFor(seed: string): Condition[] {
+  const random = seededRandom(`${seed}:condition-order`)
+  return [...CONDITION_ORDERS[Math.floor(random() * CONDITION_ORDERS.length)]]
 }
 
 export function shuffled<T>(values: T[], seed: string): T[] {
@@ -76,10 +81,10 @@ export interface StudySchedule {
   rounds: ScheduledRound[]
 }
 
-/** Nine puzzles in random order, three per session, one condition per session. */
+/** Nine puzzles in random order, three per session; one condition per session, in a random order. */
 export function buildSchedule(puzzleIds: string[], participantId: string, seed = `tangram-web:${participantId}`): StudySchedule {
   if (puzzleIds.length < TOTAL_ROUNDS) throw new Error(`Need ${TOTAL_ROUNDS} puzzles, got ${puzzleIds.length}`)
-  const conditionOrder = conditionOrderFor(participantId)
+  const conditionOrder = conditionOrderFor(seed)
   const rounds = shuffled(puzzleIds, seed)
     .slice(0, TOTAL_ROUNDS)
     .map((puzzleId, i) => {

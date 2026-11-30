@@ -2,14 +2,15 @@ import { ARM, armPose } from './robot'
 import type { Point } from '../geometry/vec'
 
 /** The arm drawn in board units, inside the board's SVG. */
-export function RobotArm({ hand, closed }: { hand: Point; closed: boolean }) {
+/** While idle the arm is drawn faintly, so it doesn't compete with the puzzle. */
+export function RobotArm({ hand, closed, active }: { hand: Point; closed: boolean; active: boolean }) {
   const { elbow, hand: h } = armPose(hand)
   const dir = Math.atan2(h.y - elbow.y, h.x - elbow.x)
   const deg = (dir * 180) / Math.PI
   const spread = closed ? 0.14 : 0.32
   return (
-    <g className="robot" aria-hidden="true">
-      <rect className="robot-mount" x={ARM.base.x - 0.9} y={-0.2} width={1.8} height={0.55} rx={0.12} />
+    <g className={`robot${active ? ' active' : ''}`} aria-hidden="true">
+      <rect className="robot-mount" x={ARM.base.x - 0.9} y={0} width={1.8} height={0.4} rx={0.12} />
       <line className="robot-link upper" x1={ARM.base.x} y1={ARM.base.y + 0.3} x2={elbow.x} y2={elbow.y} />
       <line className="robot-link fore" x1={elbow.x} y1={elbow.y} x2={h.x} y2={h.y} />
       <circle className="robot-joint" cx={ARM.base.x} cy={ARM.base.y + 0.3} r={0.3} />

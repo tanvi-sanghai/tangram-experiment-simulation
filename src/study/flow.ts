@@ -44,6 +44,8 @@ export interface StudyState {
   profile?: Profile
   signal?: SignalKind
   practice?: RoundOutcome
+  /** The participant skipped the practice puzzle. */
+  practiceSkipped?: boolean
   rounds: RoundRecord[]
   /** Attempts per round index, counting restarts after a reload. */
   attempts: Record<number, number>
@@ -60,6 +62,7 @@ export type StudyAction =
   | { type: 'instructions' }
   | { type: 'sensor'; signal: SignalKind }
   | { type: 'practice-done'; outcome: RoundOutcome }
+  | { type: 'practice-skipped' }
   | { type: 'session-start' }
   | { type: 'round-start' }
   | { type: 'round-done'; outcome: RoundOutcome; events: GameEvent[] }
@@ -101,6 +104,8 @@ export function studyReducer(s: StudyState, a: StudyAction, now = new Date()): S
       return step.kind === 'sensor' ? { ...s, signal: a.signal, step: { kind: 'practice' } } : s
     case 'practice-done':
       return step.kind === 'practice' ? { ...s, practice: a.outcome, step: { kind: 'session-intro', session: 1 } } : s
+    case 'practice-skipped':
+      return step.kind === 'practice' ? { ...s, practiceSkipped: true, step: { kind: 'session-intro', session: 1 } } : s
     case 'session-start': {
       if (step.kind !== 'session-intro') return s
       const roundIndex = (step.session - 1) * ROUNDS_PER_SESSION + 1

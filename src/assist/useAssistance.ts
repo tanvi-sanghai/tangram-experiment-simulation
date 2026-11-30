@@ -5,7 +5,7 @@ import { dist, type Point } from '../geometry/vec'
 import { DELIVERY_SPOTS } from '../game/layout'
 import type { Game } from '../game/useTangram'
 import type { Puzzle } from '../puzzles/puzzles'
-import { planIntervention, type Hint } from './hints'
+import { deliveryNote, planIntervention, type Hint } from './hints'
 import { FETCH_MS, fetchFrame, type FetchFrame } from './robot'
 import { scheduledTimes, type Condition } from './schedule'
 import { playHintChime } from './sound'
@@ -29,6 +29,22 @@ interface Fetch {
   startedAt: number
 }
 
+/** Help waits until the player has paused for this long after their last move… */
+export const SETTLE_MS = 1500
+/** …but no longer than this after it became due. */
+export const MAX_WAIT_MS = 8000
+
+const ACTIONS = new Set(['move', 'rotate', 'flip'])
+
+/** The piece the player last moved, turned or flipped, and when. */
+function lastAction(game: Game): { piece: PieceId | null; t: number } {
+  for (let i = game.events.length - 1; i >= 0; i--) {
+    const e = game.events[i]
+    if (ACTIONS.has(e.kind)) return { piece: (e.piece as PieceId) ?? null, t: e.t }
+  }
+  return { piece: null, t: -Infinity }
+}
+
 /** The delivery spot furthest from every piece already on the board. */
 function freeSpot(game: Game): Point {
   const clearance = (s: Point) => Math.min(...game.pieces.map((p) => dist(p.pos, s)))
@@ -37,8 +53,9 @@ function freeSpot(game: Game): Point {
 
 /**
  * Runs the assistance for one round: decides when help is due (by condition),
- * waits for any drag in progress to end, then shows a hint with a chime and/or
- * has the robot bring a piece. The round clock is paused while the robot moves.
+ * waits until the player has finished what they are doing, then either shows a
+ * hint with a chime or has the robot bring a piece, whichever the board calls
+ * for (see planIntervention). The round clock is paused while the robot moves.
  */
 export function useAssistance(game: Game, puzzle: Puzzle, condition: Condition, roundMs: number, sensor?: Sensor) {
   const [hint, setHint] = useState<Hint | null>(null)
@@ -46,7 +63,10 @@ export function useAssistance(game: Game, puzzle: Puzzle, condition: Condition, 
   const [fetch, setFetch] = useState<Fetch | null>(null)
   const [frame, setFrame] = useState<FetchFrame | null>(null)
   const [due, setDue] = useState<Due | null>(null)
-  const usedHints = useRef(new Set<string>())
+  /** The piece the robot last brought, until the player picks it up. */
+  const [delivered, setDelivered] = useState<PieceId | null>(null)
+  /** How often each step has been offered this round, so repeats get more specific. */
+  const offered = useRef(new Map<string, number>())
   const nextScheduled = useRef(0)
   const schedule = useRef(scheduledTimes(roundMs))
 
@@ -133,28 +153,49 @@ export function useAssistance(game: Game, puzzle: Puzzle, condition: Condition, 
     return () => clearInterval(timer)
   }, [condition, hasSensor, trigger])
 
-  // Deliver once nothing is in the way: no drag in progress, not paused, robot idle.
+  // Deliver once nothing is in the way (no drag, not paused, robot idle) and the
+  // player has finished their current action, or has kept going for MAX_WAIT_MS.
   useEffect(() => {
     if (!due || game.outcome || game.dragging || game.pauseReason || fetch) return
+    const last = lastAction(game)
+    const settled = game.activeMs - last.t >= SETTLE_MS
+    if (!settled && game.activeMs - due.detectedAt < MAX_WAIT_MS) return
     setDue(null)
-    const plan = planIntervention(puzzle, game.pieces, usedHints.current)
+    const plan = planIntervention(puzzle, game.pieces, { lastTouched: last.piece, offered: offered.current })
     const timing = { trigger: due.trigger, detectedAt: due.detectedAt }
-    if (plan.hint) {
-      if (plan.hint.source === 'library') usedHints.current.add(plan.hint.key)
+    if (!plan) {
+      game.log('intervention_skipped', { ...timing, reason: 'nothing to offer' })
+      return
+    }
+    const bump = (key: string) => offered.current.set(key, (offered.current.get(key) ?? 0) + 1)
+    bump(plan.step)
+    if (plan.kind === 'hint') {
+      if (plan.hint.key !== plan.step) bump(plan.hint.key)
       setHint(plan.hint)
       setHintCount((n) => n + 1)
       playHintChime()
-      game.log('hint', { ...timing, key: plan.hint.key, source: plan.hint.source, text: plan.hint.text })
-    }
-    if (plan.fetch) {
-      const piece = game.pieces.find((p) => p.id === plan.fetch)!
+      game.log('hint', {
+        ...timing,
+        step: plan.step,
+        source: plan.hint.source,
+        key: plan.hint.key,
+        level: plan.hint.level,
+        piece: plan.piece,
+        text: plan.hint.text,
+      })
+    } else {
+      const piece = game.pieces.find((p) => p.id === plan.piece)!
       const to = freeSpot(game)
       game.pause('assist')
-      game.log('robot_start', { ...timing, piece: plan.fetch })
-      setFetch({ piece: plan.fetch, from: piece.pos, to, startedAt: performance.now() })
+      game.log('robot_start', { ...timing, step: plan.step, piece: plan.piece })
+      setFetch({ piece: plan.piece, from: piece.pos, to, startedAt: performance.now() })
     }
-    if (!plan.hint && !plan.fetch) game.log('intervention_skipped', { ...timing, reason: 'nothing to offer' })
   }, [due, game, puzzle, fetch])
+
+  // The delivered piece stops glowing once the player picks it up.
+  useEffect(() => {
+    if (delivered && game.dragging === delivered) setDelivered(null)
+  }, [delivered, game.dragging])
 
   // Animate a fetch, then put the piece down and restart the clock.
   useEffect(() => {
@@ -166,7 +207,13 @@ export function useAssistance(game: Game, puzzle: Puzzle, condition: Condition, 
         const g = gameRef.current
         g.placePiece(fetch.piece, fetch.to)
         g.resume('assist')
-        g.log('robot_done', { piece: fetch.piece })
+        // Say what the delivery is for, so the piece doesn't just appear.
+        const note = deliveryNote(fetch.piece)
+        g.log('robot_done', { piece: fetch.piece, text: note })
+        setHint({ text: note, source: 'robot', key: `robot:${fetch.piece}`, level: 0 })
+        setHintCount((n) => n + 1)
+        playHintChime()
+        setDelivered(fetch.piece)
         setFrame(null)
         setFetch(null)
         return
@@ -186,6 +233,10 @@ export function useAssistance(game: Game, puzzle: Puzzle, condition: Condition, 
     robot: frame,
     carrying: frame?.carried && fetch ? { id: fetch.piece, pos: frame.carried } : null,
     busy: fetch !== null,
+    /** The piece the robot brought, until the player picks it up. */
+    delivered,
+    /** The piece the robot is bringing, if any. */
+    fetching: fetch?.piece ?? null,
     trigger,
     /** Latest adaptive-detector reading (adaptive condition only). */
     detector,

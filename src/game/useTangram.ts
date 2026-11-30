@@ -138,15 +138,19 @@ export function useTangram(puzzle: Puzzle, roundMs = ROUND_MS) {
     [outcome, pauseReason, log],
   )
 
+  // Where the dragged piece started, so a click without movement isn't logged as a move.
+  const dragFrom = useRef<Point | null>(null)
+
   const startDrag = useCallback(
     (id: PieceId) => {
       if (locked) return
+      dragFrom.current = pieces.find((p) => p.id === id)?.pos ?? null
       setSelected(id)
       setDragging(id)
       // Bring to front.
       setPieces((ps) => [...ps.filter((p) => p.id !== id), ps.find((p) => p.id === id)!])
     },
-    [locked],
+    [locked, pieces],
   )
 
   const moveTo = useCallback((id: PieceId, pos: Point) => {
@@ -155,6 +159,13 @@ export function useTangram(puzzle: Puzzle, roundMs = ROUND_MS) {
 
   const endDrag = useCallback(() => {
     if (!dragging) return
+    const from = dragFrom.current
+    const now = pieces.find((p) => p.id === dragging)!.pos
+    if (from && Math.abs(now.x - from.x) < 1e-3 && Math.abs(now.y - from.y) < 1e-3) {
+      // A click or tap: the piece is selected but hasn't moved.
+      setDragging(null)
+      return
+    }
     const next = settle(pieces, dragging)
     const p = next.find((q) => q.id === dragging)!
     setPieces(next)
@@ -163,22 +174,23 @@ export function useTangram(puzzle: Puzzle, roundMs = ROUND_MS) {
   }, [dragging, pieces, log])
 
   const transformSelected = useCallback(
-    (kind: string, change: (p: PieceState) => PieceState) => {
-      if (!selected || locked) return
-      const next = settle(pieces.map((p) => (p.id === selected ? change(p) : p)), selected)
-      const p = next.find((q) => q.id === selected)!
+    (kind: string, change: (p: PieceState) => PieceState, id: PieceId | null = selected) => {
+      if (!id || locked) return
+      const next = settle(pieces.map((p) => (p.id === id ? change(p) : p)), id)
+      const p = next.find((q) => q.id === id)!
       setPieces(next)
-      log(kind, { piece: selected, rot: p.rot, flipped: p.flipped, x: round3(p.pos.x), y: round3(p.pos.y) })
+      log(kind, { piece: id, rot: p.rot, flipped: p.flipped, x: round3(p.pos.x), y: round3(p.pos.y) })
     },
     [selected, locked, pieces, log],
   )
 
   const rotate = useCallback(
-    (dir: 1 | -1) => transformSelected('rotate', (p) => ({ ...p, rot: (p.rot + dir + 8) % 8 })),
+    /** Rotate 45° (the selected piece, or the one given). */
+    (dir: 1 | -1, id?: PieceId) => transformSelected('rotate', (p) => ({ ...p, rot: (p.rot + dir + 8) % 8 }), id),
     [transformSelected],
   )
   const flip = useCallback(
-    () => transformSelected('flip', (p) => ({ ...p, flipped: !p.flipped })),
+    (id?: PieceId) => transformSelected('flip', (p) => ({ ...p, flipped: !p.flipped }), id),
     [transformSelected],
   )
 

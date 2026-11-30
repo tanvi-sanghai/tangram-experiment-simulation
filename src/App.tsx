@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
 import { FreePlay } from './FreePlay'
+import { PIECES, worldVertices } from './geometry/pieces'
 import { SmallScreenNotice } from './SmallScreenNotice'
 import { useSensor } from './sensing/useSensor'
 import { ResearchView } from './study/ResearchView'
@@ -14,9 +15,30 @@ function routeFromHash(): Route {
   return 'home'
 }
 
+/** The seven pieces in a row, as a small header picture. */
+function PieceRow() {
+  const rots = [1, 5, 3, 2, 6, 1, 0]
+  const xs = [1.3, 4, 6.4, 8.2, 9.8, 11.4, 13.4]
+  return (
+    <svg className="home-pieces" viewBox="0 -0.6 15 3" aria-hidden="true">
+      {PIECES.map((p, i) => (
+        <polygon
+          key={p.id}
+          fill={p.color}
+          style={{ animationDelay: `${-i * 0.45}s` }}
+          points={worldVertices({ id: p.id, pos: { x: xs[i], y: 0.9 }, rot: rots[i], flipped: false })
+            .map((v) => `${v.x},${v.y}`)
+            .join(' ')}
+        />
+      ))}
+    </svg>
+  )
+}
+
 function Home() {
   return (
     <main className="home">
+      <PieceRow />
       <h1>Tangram assistance study</h1>
       <p className="lead">
         A browser version of an experiment on <em>when</em> a robot should offer help. You solve tangram

@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest'
 import type { RoundOutcome } from '../game/useTangram'
 import { STUDY_PUZZLES } from '../puzzles/study'
 import { buildSchedule, CONDITION_ORDERS, conditionOrderFor, participantNumber, shuffled } from './design'
+import { participantsCsv } from './export'
 import { initialStudy, loadStudy, saveStudy, studyProgress, studyReducer, type StudyAction, type StudyState } from './flow'
 import { missingAnswers, overallWorkload, profileProblems, roundSurveyItems, WORKLOAD_ITEMS, type Profile } from './surveys'
 
@@ -14,10 +15,25 @@ describe('study design', () => {
     expect(participantNumber('anonymous')).toBe(1)
   })
 
-  it('cycles participants through the six condition orders', () => {
-    const orders = ['P1', 'P2', 'P3', 'P4', 'P5', 'P6'].map(conditionOrderFor)
-    expect(orders).toEqual(CONDITION_ORDERS)
-    expect(conditionOrderFor('P7')).toEqual(CONDITION_ORDERS[0])
+  it('gives each participant a random condition order, all six about equally often', () => {
+    const counts = new Map<string, number>()
+    for (let i = 1000; i < 10000; i++) {
+      const order = buildSchedule(IDS, `W${i}`).conditionOrder
+      expect(new Set(order)).toEqual(new Set(['none', 'scheduled', 'adaptive']))
+      counts.set(order.join('>'), (counts.get(order.join('>')) ?? 0) + 1)
+    }
+    expect(counts.size).toBe(CONDITION_ORDERS.length)
+    // 9000 participants: 1500 per order expected.
+    for (const n of counts.values()) expect(n).toBeGreaterThan(1300)
+    for (const n of counts.values()) expect(n).toBeLessThan(1700)
+    // No assistance comes first only about a third of the time.
+    const noneFirst = [...counts].filter(([k]) => k.startsWith('none')).reduce((a, [, n]) => a + n, 0)
+    expect(noneFirst / 9000).toBeCloseTo(1 / 3, 1)
+  })
+
+  it('keeps the same order for the same participant', () => {
+    expect(buildSchedule(IDS, 'W4821').conditionOrder).toEqual(buildSchedule(IDS, 'W4821').conditionOrder)
+    expect(conditionOrderFor('seed-a')).toEqual(conditionOrderFor('seed-a'))
   })
 
   it('assigns all nine puzzles once, three per session, one condition per session', () => {
@@ -72,6 +88,25 @@ const profile: Profile = {
 const answers = (n: number) => Object.fromEntries(roundSurveyItems('scheduled').map((i) => [i.key, n]))
 
 describe('study flow', () => {
+  it('lets the participant skip the practice puzzle, and records it', () => {
+    let s: StudyState = initialStudy('P03', IDS)
+    for (const a of [
+      { type: 'consent' },
+      { type: 'profile', profile },
+      { type: 'instructions' },
+      { type: 'sensor', signal: 'behaviour' },
+    ] as StudyAction[]) s = studyReducer(s, a)
+    expect(s.step.kind).toBe('practice')
+    s = studyReducer(s, { type: 'practice-skipped' })
+    expect(s.step).toEqual({ kind: 'session-intro', session: 1 })
+    expect(s.practiceSkipped).toBe(true)
+    expect(s.practice).toBeUndefined()
+    const [header, row] = participantsCsv([s]).trim().split('\r\n').map((l) => l.split(','))
+    expect(row[header.indexOf('practice_result')]).toBe('skipped')
+    // Only from the practice step.
+    expect(studyReducer(s, { type: 'practice-skipped' })).toBe(s)
+  })
+
   it('walks consent → practice → 3 sessions × 3 puzzles with surveys and breaks → final', () => {
     let s: StudyState = initialStudy('P02', IDS, new Date('2026-12-01T10:00:00Z'))
     const kinds: string[] = []
@@ -104,7 +139,7 @@ describe('study flow', () => {
     expect(s.rounds).toHaveLength(9)
     expect(s.rounds.every((r) => r.survey && r.attempts === 1)).toBe(true)
     expect(s.rounds.map((r) => r.condition)).toEqual(
-      [0, 1, 2].flatMap((i) => Array(3).fill(conditionOrderFor('P02')[i])),
+      [0, 1, 2].flatMap((i) => Array(3).fill(s.schedule.conditionOrder[i])),
     )
     expect(s.profile?.instructionsAcknowledged).toBe(true)
     expect(s.finalSurvey?.comment).toBe('thanks')

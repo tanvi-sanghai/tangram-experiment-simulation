@@ -24,3 +24,9 @@ export function initialPieces(): PieceState[] {
 export function inTray(piece: PieceState): boolean {
   return piece.pos.y > TRAY.y && piece.pos.y < TRAY.y + TRAY.height
 }
+
+/** Still where the robot left it (not yet picked up by the player). */
+export function inDelivery(piece: PieceState): boolean {
+  const { x, y } = piece.pos
+  return x > DELIVERY.x && x < DELIVERY.x + DELIVERY.width && y > DELIVERY.y && y < DELIVERY.y + DELIVERY.height
+}

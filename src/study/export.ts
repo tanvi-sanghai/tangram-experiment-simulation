@@ -92,7 +92,7 @@ export function participantsCsv(studies: StudyState[]): string {
   const rows = studies.map((s) => [
     s.participantId, s.startedAt, s.finishedAt, s.settings?.roundMs, s.settings?.debug, s.schedule.conditionOrder.join('>'), s.schedule.seed, s.signal,
     s.profile?.age, s.profile?.gender, s.profile?.genderSelfDescribe, s.profile?.expectedEfficacy,
-    s.practice?.result, s.rounds.length, ...finalKeys.map((k) => s.finalSurvey?.answers[k]), s.finalSurvey?.comment,
+    s.practiceSkipped ? 'skipped' : s.practice?.result, s.rounds.length, ...finalKeys.map((k) => s.finalSurvey?.answers[k]), s.finalSurvey?.comment,
   ])
   return toCsv(header, rows)
 }

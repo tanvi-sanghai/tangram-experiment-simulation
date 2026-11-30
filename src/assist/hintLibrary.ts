@@ -1,6 +1,15 @@
-// Hint presets from the physical study (config/study.json → hintPresetsByPuzzle in the control app).
-// The researcher picked from these by eye; here the hint engine picks the next still-relevant one.
+// Hint presets from the physical study: the operator's "Tangram Hint Reference" (puzzles 1–9),
+// identical to config/study.json → hintPresetsByPuzzle in the control app. The operator picked
+// from these by eye, broad hints first; here the coach (hints.ts) picks from them using the board.
 // Colours refer to the pieces as the solution sheet places them.
+
+/** Hints for any puzzle, in the reference's order. */
+export const SHARED_HINTS = {
+  rotate: 'Try rotating that piece.',
+  wrongSpot: 'One piece is in the wrong spot.',
+  close: 'You are very close - keep going.',
+} as const
+
 export const HINT_LIBRARY: Record<string, string[]> = {
   'study-1': [
     "Both large triangles belong on the left half of the shape.",

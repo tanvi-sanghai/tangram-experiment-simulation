@@ -1,5 +1,6 @@
 import { useEffect, useRef } from 'react'
 import type { Condition } from '../assist/schedule'
+import { describePiece } from '../assist/hints'
 import { useAssistance } from '../assist/useAssistance'
 import { DEBUG, formatTime, ROUND_LENGTH_MS } from '../config'
 import { correctlyPlaced } from '../geometry/completion'
@@ -70,7 +71,13 @@ export function GameView({ puzzle, condition, sensor, onNext, nextLabel = 'Next 
             {paused ? '▶ Resume' : '❚❚ Pause'} <kbd>P</kbd>
           </button>
         )}
-        {assistance.busy && <span className="robot-status">Robot is bringing a piece…</span>}
+        {assistance.fetching && (
+          <span className="robot-status">
+            Robot is bringing you the{' '}
+            <span className="swatch" style={{ background: PIECE_BY_ID[assistance.fetching].color }} />{' '}
+            {describePiece(assistance.fetching)}
+          </span>
+        )}
         {outcome?.result === 'solved' && (
           <span className="result solved">Solved in {formatTime(outcome.activeMs)}</span>
         )}
@@ -87,7 +94,9 @@ export function GameView({ puzzle, condition, sensor, onNext, nextLabel = 'Next 
         <div className="hint-bar" role="status" aria-live="polite">
           {assistance.hint ? (
             <p key={assistance.hintCount} className="hint">
-              <span className="hint-label">Hint</span>
+              <span className={`hint-label${assistance.hint.source === 'robot' ? ' from-robot' : ''}`}>
+                {assistance.hint.source === 'robot' ? 'Robot' : 'Hint'}
+              </span>
               {assistance.hint.text}
             </p>
           ) : (
@@ -120,21 +129,27 @@ export function GameView({ puzzle, condition, sensor, onNext, nextLabel = 'Next 
       </div>
       <div className="toolbar">
         <span className="selection">
-          {selectedDef ? `Selected: ${selectedDef.colorName} ${selectedDef.type}` : 'Click a piece to select it'}
+          {selectedDef ? (
+            <>
+              <span className="swatch" style={{ background: selectedDef.color }} />
+              {selectedDef.colorName} {selectedDef.type}
+            </>
+          ) : (
+            'Click a piece to select it'
+          )}
         </span>
-        <button onClick={() => rotate(-1)} disabled={!selectedDef}>
-          ⟲ Rotate left <kbd>Q</kbd>
+        <button onClick={() => rotate(-1)} disabled={!selectedDef} aria-label="Rotate left">
+          ⟲ Rotate <kbd>Q</kbd>
         </button>
-        <button onClick={() => rotate(1)} disabled={!selectedDef}>
-          ⟳ Rotate right <kbd>E</kbd>
+        <button onClick={() => rotate(1)} disabled={!selectedDef} aria-label="Rotate right">
+          ⟳ Rotate <kbd>E</kbd>
         </button>
-        <button onClick={flip} disabled={!selectedDef}>
+        <button onClick={() => flip()} disabled={!selectedDef}>
           ⇋ Flip <kbd>F</kbd>
         </button>
       </div>
       <p className="help">
-        Build the target shape anywhere on the board within five minutes. Double-click (or double-tap) a piece to rotate it.
-        Pieces snap together when their corners are close.
+        <b>Drag</b> to move · <b>double-click</b> or double-tap to rotate · build the target anywhere on the board
       </p>
       {DEBUG && condition === 'adaptive' && <DetectorPanel sensor={sensor} detector={assistance.detector} />}
       {DEBUG && (
