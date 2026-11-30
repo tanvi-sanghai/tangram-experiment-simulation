@@ -24,7 +24,7 @@
   --shadow: 0 1px 2px rgb(20 22 30 / 0.05), 0 4px 16px rgb(20 22 30 / 0.05);
   --ease: cubic-bezier(0.2, 0.8, 0.2, 1);
   /* The board is as wide as the page, but never taller than the window leaves room for. */
-  --board-w: max(320px, min(100%, calc((100dvh - 280px) * 20 / 11)));
+  --board-w: max(320px, min(100%, calc((100dvh - 280px) * 16 / 10)));
 
   font-family: var(--font);
   color: var(--ink);
@@ -147,8 +147,6 @@ button.quiet:not(:disabled):hover { color: var(--bad); background: transparent; 
 }
 .board-bg { fill: var(--surface); }
 .tray { fill: var(--sunken); stroke: var(--line-2); stroke-width: 0.03; stroke-dasharray: 0.12 0.1; }
-.target-card { fill: #fafafb; stroke: var(--line); stroke-width: 0.03; }
-.target-label { font-family: var(--font); font-size: 0.34px; fill: var(--ink-3); font-weight: 650; letter-spacing: 0.02px; }
 .silhouette { fill: #2a2c33; stroke: #2a2c33; stroke-linejoin: round; }
 
 .piece {
@@ -190,19 +188,17 @@ button.quiet:not(:disabled):hover { color: var(--bad); background: transparent; 
 .help b { color: var(--ink-2); font-weight: 600; }
 
 /* Robot arm and delivery spot */
-.delivery rect { fill: rgb(243 243 245 / 0.85); stroke: var(--line-2); stroke-width: 0.03; stroke-dasharray: 0.12 0.1; }
+.delivery rect { fill: var(--sunken); stroke: var(--line-2); stroke-width: 0.03; stroke-dasharray: 0.12 0.1; }
 .delivery text { font-family: var(--font); font-size: 0.3px; fill: var(--ink-3); font-weight: 650; }
 .piece.carried { filter: drop-shadow(0 0.15px 0.2px rgb(0 0 0 / 0.3)); }
 /* A piece the robot just brought glows until the player picks it up. */
 .piece.delivered { stroke: var(--ink); stroke-width: 0.05; animation: delivered 0.9s ease-in-out infinite alternate; }
 @keyframes delivered { to { stroke-width: 0.11; filter: drop-shadow(0 0 0.14px rgb(28 29 33 / 0.45)); } }
 .hint-label.from-robot { background: var(--sunken); color: var(--ink-2); }
-.robot { pointer-events: none; opacity: 0.22; transition: opacity 400ms; }
+.robot { pointer-events: none; opacity: 0.8; transition: opacity 400ms; }
 .robot.active { opacity: 1; }
 .robot-mount { fill: #5a5e69; }
 .robot-link { stroke: #b4b8c1; stroke-linecap: round; }
-.robot-link.upper { stroke-width: 0.34; }
-.robot-link.fore { stroke-width: 0.26; }
 .robot-joint { fill: #fff; stroke: #8c919c; stroke-width: 0.07; }
 .robot-wrist { fill: #5a5e69; }
 .robot-finger { fill: #8c919c; }

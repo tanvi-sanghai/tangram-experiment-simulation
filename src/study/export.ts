@@ -50,7 +50,7 @@ export function roundsCsv(studies: StudyState[]): string {
   const header = [
     'participant', 'round', 'session', 'condition', 'puzzle', 'result', 'solved', 'duration_s', 'correct_pieces',
     'attempts', 'interventions_due', 'hints', 'robot_fetches', 'arousal_flags', 'signal_losses', 'moves',
-    ...workloadKeys, 'workload_mean_1_7', 'workload_0_100', ...assistKeys,
+    ...workloadKeys, 'workload_mean_1_7', 'workload_0_100', ...assistKeys, 'model_decisions', 'model_fallbacks',
   ]
   const rows = studies.flatMap((s) =>
     s.rounds.map((r) => [
@@ -63,6 +63,7 @@ export function roundsCsv(studies: StudyState[]): string {
       r.survey ? overallWorkload(r.survey) : null,
       r.survey ? workload100(r.survey) : null,
       ...assistKeys.map((k) => r.survey?.[k]),
+      count(r.events, 'coach_decision'), count(r.events, 'coach_fallback'),
     ]),
   )
   return toCsv(header, rows)
@@ -86,11 +87,11 @@ export function eventsCsv(studies: StudyState[]): string {
 export function participantsCsv(studies: StudyState[]): string {
   const finalKeys = FINAL_ITEMS.map((i) => i.key)
   const header = [
-    'participant', 'started_at', 'finished_at', 'round_ms', 'debug', 'condition_order', 'seed', 'signal', 'age', 'gender',
+    'participant', 'started_at', 'finished_at', 'round_ms', 'debug', 'coach', 'condition_order', 'seed', 'signal', 'age', 'gender',
     'gender_self_describe', 'expected_efficacy', 'practice_result', 'rounds_completed', ...finalKeys, 'comment',
   ]
   const rows = studies.map((s) => [
-    s.participantId, s.startedAt, s.finishedAt, s.settings?.roundMs, s.settings?.debug, s.schedule.conditionOrder.join('>'), s.schedule.seed, s.signal,
+    s.participantId, s.startedAt, s.finishedAt, s.settings?.roundMs, s.settings?.debug, s.settings ? (s.settings.coach ?? 'rules') : null, s.schedule.conditionOrder.join('>'), s.schedule.seed, s.signal,
     s.profile?.age, s.profile?.gender, s.profile?.genderSelfDescribe, s.profile?.expectedEfficacy,
     s.practiceSkipped ? 'skipped' : s.practice?.result, s.rounds.length, ...finalKeys.map((k) => s.finalSurvey?.answers[k]), s.finalSurvey?.comment,
   ])

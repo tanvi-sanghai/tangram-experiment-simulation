@@ -4,7 +4,7 @@ import { PIECES, worldVertices, type PieceState } from '../geometry/pieces'
 import { vertexCentroid } from '../geometry/polygon'
 import { add, dist, pt } from '../geometry/vec'
 import { PUZZLES } from '../puzzles/puzzles'
-import { initialPieces } from './layout'
+import { initialPieces, targetPlacement } from './layout'
 import { settle } from './useTangram'
 
 /** Small deterministic random generator so failures reproduce. */
@@ -16,9 +16,10 @@ function rng(seed: number) {
 }
 
 describe.each(PUZZLES)('playing $id', (puzzle) => {
-  it.each([1, 2, 3, 4, 5])('solves when pieces are dropped up to 0.2 off and snapped (seed %i)', (seed) => {
+  it.each([1, 2, 3, 4, 5])('solves when pieces are dropped on the target up to 0.2 off and snapped (seed %i)', (seed) => {
     const rand = rng(seed)
-    const offset = pt(9 + Math.round(rand() * 4) / 2, 0.5 + Math.round(rand() * 2) / 2)
+    // The player builds on the target drawn in the middle of the board.
+    const { offset, polygons } = targetPlacement(puzzle)
     // The target for each piece: rotation/flip and centroid matching a slot of its type.
     const free = [...puzzle.slots]
     const targets = PIECES.map((def) => {
@@ -34,10 +35,7 @@ describe.each(PUZZLES)('playing $id', (puzzle) => {
       throw new Error('no fit')
     })
     // Place pieces in a random order, each dropped a little off, then snapped like a real drop.
-    // A player aims relative to the pieces already down, so once the first piece has snapped
-    // (possibly shifting onto the grid) later pieces are aimed with that same shift.
     let pieces = initialPieces()
-    let drift = pt(0, 0)
     // People build outwards: each next piece touches one already placed.
     const touches = (a: PieceState, b: PieceState) =>
       worldVertices(a).some((v) => worldVertices(b).some((w) => dist(v, w) < 1e-3))
@@ -52,13 +50,11 @@ describe.each(PUZZLES)('playing $id', (puzzle) => {
     order.forEach((t, i) => {
       const err = 0.2 * rand()
       const a = rand() * 2 * Math.PI
-      const aim = add(t.pos, drift)
-      const dropped = { ...t, pos: add(aim, pt(err * Math.cos(a), err * Math.sin(a))) }
-      pieces = settle([...pieces.filter((p) => p.id !== t.id), dropped], t.id)
+      const dropped = { ...t, pos: add(t.pos, pt(err * Math.cos(a), err * Math.sin(a))) }
+      pieces = settle([...pieces.filter((p) => p.id !== t.id), dropped], t.id, polygons)
       const placed = pieces.find((p) => p.id === t.id)!
-      if (i === 0) drift = pt(placed.pos.x - t.pos.x, placed.pos.y - t.pos.y)
-      else expect(dist(placed.pos, aim), `${t.id} snapped to the wrong spot`).toBeLessThan(1e-3)
+      expect(dist(placed.pos, t.pos), `${t.id} (piece ${i + 1}) snapped to the wrong spot`).toBeLessThan(1e-3)
     })
-    expect(isSolved(puzzle.slots, pieces)).toBe(true)
+    expect(isSolved(puzzle.slots, pieces, offset)).toBe(true)
   })
 })

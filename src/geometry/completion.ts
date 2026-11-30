@@ -32,13 +32,15 @@ export function coverage(silhouette: Polygon[], pieces: Polygon[]): number {
 }
 
 /**
- * Solved when the pieces, wherever they are on the board, reproduce the
- * silhouette. A finished shape has exactly the silhouette's bounding box, which
+ * Solved when the pieces reproduce the silhouette: filling it where it is drawn
+ * (`at`, the target's offset on the board), or anywhere when no position is given. A finished shape has exactly the silhouette's bounding box, which
  * gives the one offset worth testing.
  */
-export function isSolved(slots: Slot[], pieces: PieceState[]): boolean {
+export function isSolved(slots: Slot[], pieces: PieceState[], at?: Point): boolean {
   const target = slots.map((s) => s.vertices)
   const placed = pieces.map(worldVertices)
+  // On a fixed target, the shape must be filled where it is drawn.
+  if (at) return coverage(target.map((t) => shift(t, at)), placed) >= SOLVED_COVERAGE
   const tb = bbox(target)
   const pb = bbox(placed)
   const tol = 0.1
@@ -63,7 +65,7 @@ export interface SolutionMatch {
   offset: Point | null
 }
 
-function matchAtOffset(slots: Slot[], pieces: PieceState[], offset: Point, tol: number): Map<PieceId, number> {
+export function matchAtOffset(slots: Slot[], pieces: PieceState[], offset: Point, tol = 0.08): Map<PieceId, number> {
   const used = new Set<number>()
   const result = new Map<PieceId, number>()
   for (const piece of pieces) {
@@ -110,6 +112,7 @@ export function matchSolution(slots: Slot[], pieces: PieceState[], tol = 0.08): 
   return best.slotOf.size >= 2 ? best : { slotOf: new Map(), offset: null }
 }
 
-export function correctlyPlaced(slots: Slot[], pieces: PieceState[], tol = 0.08): Set<PieceId> {
-  return new Set(matchSolution(slots, pieces, tol).slotOf.keys())
+/** Pieces in their solution places: on the target at `at` when given, else anywhere relative to each other. */
+export function correctlyPlaced(slots: Slot[], pieces: PieceState[], at?: Point, tol = 0.08): Set<PieceId> {
+  return new Set(at ? matchAtOffset(slots, pieces, at, tol).keys() : matchSolution(slots, pieces, tol).slotOf.keys())
 }

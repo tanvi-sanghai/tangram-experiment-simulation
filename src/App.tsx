@@ -52,7 +52,7 @@ function Home() {
         </a>
         <a className="choice" href="#/play">
           <strong>Free play</strong>
-          <span>Pick any puzzle and assistance mode. Nothing is recorded beyond this page.</span>
+          <span>Try the practice square with any assistance mode. Nothing is recorded beyond this page.</span>
         </a>
       </div>
       <p className="note home-foot">

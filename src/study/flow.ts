@@ -1,3 +1,4 @@
+import type { CoachMode } from '../assist/coachModel'
 import type { Condition } from '../assist/schedule'
 import type { GameEvent } from '../game/events'
 import type { RoundOutcome } from '../game/useTangram'
@@ -53,7 +54,8 @@ export interface StudyState {
   startedAt: string
   finishedAt?: string
   /** Round length and debug mode in force when the study started (non-standard values mark test runs). */
-  settings?: { roundMs: number; debug: boolean }
+  /** coach: who picked the help (absent in older files means the rules). */
+  settings?: { roundMs: number; debug: boolean; coach?: CoachMode }
 }
 
 export type StudyAction =

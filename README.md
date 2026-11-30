@@ -34,10 +34,12 @@ reading with buttons to simulate a heart-rate rise or a signal dropout.
 **Phase 1: playable board**
 - Seven pieces in the study's colours. Drag, rotate in 45° steps (Q / E or double-click), flip (F).
 - On drop, a piece snaps to the shift that lines up the most corners with other pieces; a neutral
-  half-unit grid is the fallback. Pieces never snap to the silhouette.
-- Solved when the pieces reproduce the target anywhere on the board, which also accepts alternative solutions.
-- Correct-piece score: the best match against the reference solution, with identical pieces
-  interchangeable and a lone piece scoring nothing. Not shown to players.
+  half-unit grid is the fallback.
+- The target is drawn in the middle of the board at the same scale as the pieces, and the player builds on top of it.
+  A piece turned the right way and dropped within 0.4 units of a free place on the target drops into it;
+  otherwise it snaps to nearby corners. Solved when the pieces fill the target (alternative solutions count too).
+- Correct-piece score: pieces sitting in their places on the target, with identical pieces
+  interchangeable. Not shown to players.
 
 **Phase 2: study puzzles and rounds**
 - The study's nine puzzles plus a practice square. Each puzzle is generated from its solution sheet
@@ -59,15 +61,17 @@ reading with buttons to simulate a heart-rate rise or a signal dropout.
 - Each offer is one kind of help, as in the lab. If the next step needs a significant piece (a large
   or medium triangle, or the parallelogram) that is still in the tray, the on-screen arm brings it to
   the delivery area without turning it, then a short note says "The robot brought you the … Use this
-  piece next." and the piece is outlined until the player picks it up. The arm is drawn behind the
-  target card and the pieces, faint while idle, so it never covers the puzzle. Otherwise a text hint (with a chime), chosen from the
+  piece next." and the piece is outlined until the player picks it up. The arm (three links)
+  stands folded in its own "Robot" station on the right, with the delivery spot at its feet; it unfolds
+  across the board only while fetching, drawn behind the target and the pieces, and folds back up. Otherwise a text hint (with a chime), chosen from the
   operator's hint reference (`src/assist/hintLibrary.ts`: 146 puzzle hints and 3 shared ones) the way
   the operator was told to:
-  - mistakes first: a piece touching the build (or inside the shape) that doesn't fit it gets
-    "One piece is in the wrong spot." (or "Try rotating that piece." when it is in its spot but turned
-    wrong), then a hint naming the piece and where it belongs, taking turns between mistakes. The coach
-    never moves on to a "next" piece while the build has a mistake, so a hint never implies that a wrong
-    build is right;
+  - mistakes first: a piece on the target (or against the build) that isn't in a valid place. With one
+    such piece, the operator's "One piece is in the wrong spot." (or "Try rotating that piece." when it is
+    in its spot but turned wrong) comes first, once. With several, one hint names them all (and what to
+    keep) and starts on the first. After that, each hint names a wrong piece, where it belongs and how to
+    turn it (or that it only needs moving), taking turns between mistakes. The coach never moves on to a
+    "next" piece while the build has a mistake, so a hint never implies that a wrong build is right;
   - "You are very close - keep going." with one piece left;
   - otherwise the first unused hint, in the reference's broad-to-specific order, that is about the
     next piece and names no other piece that isn't in place yet; a step that comes up again gets the
@@ -136,6 +140,58 @@ reading with buttons to simulate a heart-rate rise or a signal dropout.
   since dragging captures the pointer); a click that doesn't move a piece is no longer logged as a move.
 - A lighter look: bundled Figtree font, softer piece colours (same colour names as the hints), a white board
   sized to fit the window, a faint robot arm that becomes solid while it brings a piece.
+
+## AI coach (optional)
+
+The AI coach picks every help, in free play and throughout the study; the fixed rules (Phase 3 above)
+are only its backup. It uses a language model: OpenAI (`OPENAI_API_KEY`, model `gpt-5.3-codex` unless `OPENAI_MODEL` says otherwise, through
+the Responses API) or Anthropic's Claude (`ANTHROPIC_API_KEY`, `claude-opus-5-5`); whichever key is set,
+Anthropic first. It reads a written description of the board (which pieces are in place, misplaced, in
+the tray or just delivered, what the player last moved, the help so far) and chooses one option from a
+closed list: the robot bringing a tray piece, one of the operator's hints, a shared hint, or what the
+rules would do. It never writes its own hints. If it fails, takes longer than 25 s, declines, or picks
+something no longer possible, the rules decide, and the log says why.
+
+Setup:
+
+```bash
+cp .env.example .env.local   # then put your key after OPENAI_API_KEY=
+npm run dev
+```
+
+The key stays on the server: `.env.local` is git-ignored, and only the local dev server
+(`server/coachPlugin.ts`) or the Vercel function (`api/coach.ts`) reads it and calls the API; both share
+`server/decider.ts`, which only accepts the site's own kind of request. A plain static build has no
+server, so there the rules decide.
+
+### Deploying on Vercel
+
+`vercel.json` builds the site with Vite and serves `api/coach.ts` as a serverless function. In the
+Vercel project's settings, add the environment variable `OPENAI_API_KEY` (or `ANTHROPIC_API_KEY`),
+then redeploy. The function only answers requests from the site's own pages, but the site is public, so
+set a monthly spending limit on the key.
+
+- Free play offers only the practice square (so the study puzzles stay new) and always uses the AI coach.
+- The study always uses the AI coach; the participants file records `coach` as `model`.
+- With constant help, the model is asked 5 s before each 30 s mark, so its answer is ready at the mark
+  (still shown only once the player has finished their current move). If the board changed in those
+  5 s so the answer no longer fits, the rules decide instead (logged). Adaptive help can't be foreseen,
+  so it is asked for when the flag fires.
+- Data: each model decision is logged (`coach_decision`: choice, one-line reason, latency, whether it
+  matched the rules) and each fallback (`coach_fallback` with the reason); the rounds file counts both.
+- Only the board state is sent, no names, ages or heart rate. Each help arrives a few seconds later
+  (about 5–7 s with `gpt-5.3-codex` in testing).
+
+## What counts as correct
+
+- Same-shape pieces are interchangeable: the blue and orange large triangles, and the red and purple
+  small ones, can each go in either place. When the player has swapped them, the operator's hints are
+  recoloured to match (e.g. "The blue triangle belongs in the lower-left." becomes "The orange triangle…").
+- A target can often be filled by the reference solution turned or mirrored (the practice square in 8
+  ways; most study targets in 2 or 4). Pieces placed according to any of these count as correct, the
+  hints follow the arrangement the player is building, and the operator's hints (which describe the
+  reference arrangement) are used only when the player follows the reference.
+- Other valid fillings still count as solved at the end (the solve check is by coverage).
 
 ## Units
 

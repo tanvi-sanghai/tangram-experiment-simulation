@@ -1,9 +1,10 @@
+import { bestVariant } from '../puzzles/variants'
 import { useEffect, useRef } from 'react'
 import type { Condition } from '../assist/schedule'
+import type { CoachMode } from '../assist/coachModel'
 import { describePiece } from '../assist/hints'
 import { useAssistance } from '../assist/useAssistance'
 import { DEBUG, formatTime, ROUND_LENGTH_MS } from '../config'
-import { correctlyPlaced } from '../geometry/completion'
 import { PIECE_BY_ID } from '../geometry/pieces'
 import type { Puzzle } from '../puzzles/puzzles'
 import type { Sensor } from '../sensing/useSensor'
@@ -20,9 +21,11 @@ interface GameProps {
   nextLabel?: string
   /** Called once when the round ends, with its outcome and event log. */
   onFinish?: (outcome: RoundOutcome, events: GameEvent[]) => void
+  /** Who picks the help: the fixed rules, or the AI model (rules as backup). */
+  coach?: CoachMode
 }
 
-export function GameView({ puzzle, condition, sensor, onNext, nextLabel = 'Next puzzle →', onFinish }: GameProps) {
+export function GameView({ puzzle, condition, sensor, onNext, nextLabel = 'Next puzzle →', onFinish, coach = 'rules' }: GameProps) {
   const game = useTangram(puzzle, ROUND_LENGTH_MS)
   const assistance = useAssistance(
     game,
@@ -30,6 +33,7 @@ export function GameView({ puzzle, condition, sensor, onNext, nextLabel = 'Next 
     condition,
     ROUND_LENGTH_MS,
     condition === 'adaptive' ? sensor : undefined,
+    coach,
   )
   const { rotate, flip, select, pause, resume, paused, outcome } = game
 
@@ -85,7 +89,7 @@ export function GameView({ puzzle, condition, sensor, onNext, nextLabel = 'Next 
         {outcome && onNext && <button onClick={onNext}>{nextLabel}</button>}
         {DEBUG && (
           <span className="debug">
-            correct pieces: {outcome?.correctPieces ?? correctlyPlaced(puzzle.slots, game.pieces).size}/7
+            correct pieces: {outcome?.correctPieces ?? bestVariant(puzzle, game.pieces, game.target.offset).slotOf.size}/7
             {' · '}active {(game.activeMs / 1000).toFixed(1)} s{' · '}events {game.events.length}
           </span>
         )}
@@ -149,7 +153,7 @@ export function GameView({ puzzle, condition, sensor, onNext, nextLabel = 'Next 
         </button>
       </div>
       <p className="help">
-        <b>Drag</b> to move · <b>double-click</b> or double-tap to rotate · build the target anywhere on the board
+        <b>Drag</b> to move · <b>double-click</b> or double-tap to rotate · build on the dark shape; pieces drop into place when turned right
       </p>
       {DEBUG && condition === 'adaptive' && <DetectorPanel sensor={sensor} detector={assistance.detector} />}
       {DEBUG && (

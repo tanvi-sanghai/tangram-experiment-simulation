@@ -61,7 +61,7 @@ export const CONSENT_STATEMENT = 'I consent to participate in this study.'
 
 export const INSTRUCTIONS = [
   'You will solve nine tangram puzzles in three short sessions of three puzzles each, after one practice puzzle.',
-  'Each puzzle uses all seven tangram pieces. Build the target shape anywhere on the board. Drag pieces to move them; rotate with Q / E or a double-click, and flip with F.',
+  'Each puzzle uses all seven tangram pieces. Build the target shape on top of the dark outline in the middle of the board; pieces drop into place when they are turned right and close. Drag pieces to move them; rotate with Q / E or a double-click, and flip with F.',
   'You have five minutes per puzzle. The round ends as soon as the shape is complete.',
   'The amount and timing of assistance will vary between sessions. You may see a written hint with a sound, and an on-screen robot arm may bring a piece to its delivery area. The robot only picks up pieces from the tray, so put pieces you are not using back in the tray.',
   'After every puzzle, answer a short questionnaire. There is a break after puzzles three and six.',

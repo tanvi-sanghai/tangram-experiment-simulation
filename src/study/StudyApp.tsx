@@ -51,6 +51,9 @@ const newStudy = () =>
   initialStudy(startingParticipantId(), STUDY_PUZZLES.map((p) => p.id), new Date(), {
     roundMs: ROUND_LENGTH_MS,
     debug: DEBUG,
+    // The AI coach picks the help throughout the study. If it can't be reached, each help
+    // falls back to the rules and is logged as such (coach_fallback).
+    coach: 'model',
   })
 
 function useStudy() {
@@ -380,7 +383,7 @@ function Round({ s, roundIndex, dispatch, sensor }: { s: StudyState; roundIndex:
           Session {r.session} of {SESSIONS}
         </span>
       </div>
-      <GameView puzzle={puzzle} condition={r.condition} sensor={sensor} onFinish={finish} />
+      <GameView puzzle={puzzle} condition={r.condition} sensor={sensor} onFinish={finish} coach={s.settings?.coach ?? 'rules'} />
     </>
   )
 }

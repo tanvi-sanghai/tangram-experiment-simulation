@@ -1,11 +1,12 @@
+import { bestVariant } from '../puzzles/variants'
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { correctlyPlaced } from '../geometry/completion'
 import type { PieceId } from '../geometry/pieces'
 import { dist, type Point } from '../geometry/vec'
-import { DELIVERY_SPOTS } from '../game/layout'
+import { DELIVERY_SPOTS, inTray } from '../game/layout'
 import type { Game } from '../game/useTangram'
 import type { Puzzle } from '../puzzles/puzzles'
-import { deliveryNote, planIntervention, type Hint } from './hints'
+import { askModel, buildCoachRequest, resolveChoice, type CoachDecision, type CoachMode, type CoachRequest } from './coachModel'
+import { analyseBoard, deliveryNote, describePiece, planIntervention, type Hint, type Intervention } from './hints'
 import { FETCH_MS, fetchFrame, type FetchFrame } from './robot'
 import { scheduledTimes, type Condition } from './schedule'
 import { playHintChime } from './sound'
@@ -20,6 +21,17 @@ interface Due {
   trigger: string
   /** Round time when the trigger fired; delivery may wait for a drag to finish. */
   detectedAt: number
+  /** For scheduled help: which mark (ms of active time) this is. */
+  mark?: number
+}
+
+/** An AI coach question sent ahead of a scheduled mark, so the answer is ready on time. */
+interface Ahead {
+  mark: number
+  request: CoachRequest
+  askedAt: number
+  decision?: CoachDecision
+  error?: string
 }
 
 interface Fetch {
@@ -28,6 +40,11 @@ interface Fetch {
   to: Point
   startedAt: number
 }
+
+/** How long to wait for the AI coach before the rules decide instead. */
+export const MODEL_TIMEOUT_MS = 25000
+/** With the AI coach, scheduled help is asked for this long before each mark. */
+export const MODEL_LEAD_MS = 5000
 
 /** Help waits until the player has paused for this long after their last move… */
 export const SETTLE_MS = 1500
@@ -45,10 +62,10 @@ function lastAction(game: Game): { piece: PieceId | null; t: number } {
   return { piece: null, t: -Infinity }
 }
 
-/** The delivery spot furthest from every piece already on the board. */
+/** The first free delivery spot (at the robot's feet first), or the least crowded one. */
 function freeSpot(game: Game): Point {
   const clearance = (s: Point) => Math.min(...game.pieces.map((p) => dist(p.pos, s)))
-  return DELIVERY_SPOTS.reduce((best, s) => (clearance(s) > clearance(best) + 0.2 ? s : best))
+  return DELIVERY_SPOTS.find((s) => clearance(s) >= 1.2) ?? DELIVERY_SPOTS.reduce((best, s) => (clearance(s) > clearance(best) ? s : best))
 }
 
 /**
@@ -57,7 +74,14 @@ function freeSpot(game: Game): Point {
  * hint with a chime or has the robot bring a piece, whichever the board calls
  * for (see planIntervention). The round clock is paused while the robot moves.
  */
-export function useAssistance(game: Game, puzzle: Puzzle, condition: Condition, roundMs: number, sensor?: Sensor) {
+export function useAssistance(
+  game: Game,
+  puzzle: Puzzle,
+  condition: Condition,
+  roundMs: number,
+  sensor?: Sensor,
+  coach: CoachMode = 'rules',
+) {
   const [hint, setHint] = useState<Hint | null>(null)
   const [hintCount, setHintCount] = useState(0)
   const [fetch, setFetch] = useState<Fetch | null>(null)
@@ -65,6 +89,18 @@ export function useAssistance(game: Game, puzzle: Puzzle, condition: Condition, 
   const [due, setDue] = useState<Due | null>(null)
   /** The piece the robot last brought, until the player picks it up. */
   const [delivered, setDelivered] = useState<PieceId | null>(null)
+  /** Waiting for the AI coach's answer. */
+  const [asking, setAsking] = useState(false)
+  /** What help was given this round, in words, for the AI coach. */
+  const history = useRef<string[]>([])
+  /** False once this round's assistance is gone, so a late model answer is ignored. */
+  const alive = useRef(true)
+  useEffect(() => {
+    alive.current = true
+    return () => {
+      alive.current = false
+    }
+  }, [])
   /** How often each step has been offered this round, so repeats get more specific. */
   const offered = useRef(new Map<string, number>())
   const nextScheduled = useRef(0)
@@ -75,24 +111,53 @@ export function useAssistance(game: Game, puzzle: Puzzle, condition: Condition, 
 
   /** Ask for help now (scheduled tick, or later an arousal flag). */
   const trigger = useCallback(
-    (reason: string) => {
+    (reason: string, mark?: number) => {
       const g = gameRef.current
       if (g.outcome) return
       const t = g.log('intervention_due', { trigger: reason })
-      setDue((d) => d ?? { trigger: reason, detectedAt: t })
+      setDue((d) => d ?? { trigger: reason, detectedAt: t, mark })
     },
     [],
   )
 
-  // Scheduled condition: fire at each 30 s mark of active time.
+  /** The AI coach's answer for the next scheduled mark, asked for early. */
+  const ahead = useRef<Ahead | null>(null)
+  /** Bumped when an early answer arrives, so delivery re-checks. */
+  const [aheadVersion, setAheadVersion] = useState(0)
+
+  // Scheduled condition: fire at each 30 s mark of active time. With the AI coach,
+  // ask the model MODEL_LEAD_MS before the mark, so its answer is ready at the mark.
   useEffect(() => {
     if (condition !== 'scheduled' || game.outcome) return
     const times = schedule.current
-    if (nextScheduled.current < times.length && game.activeMs >= times[nextScheduled.current]) {
-      nextScheduled.current++
-      trigger('scheduled')
+    const mark = times[nextScheduled.current]
+    if (mark === undefined) return
+    if (coach === 'model' && game.activeMs >= mark - MODEL_LEAD_MS && ahead.current?.mark !== mark) {
+      const request = buildCoachRequest(puzzle, game.pieces, {
+        lastTouched: lastAction(game).piece,
+        offered: offered.current,
+        history: history.current,
+      })
+      if (request.rules) {
+        const entry: Ahead = { mark, request, askedAt: game.log('coach_request', { trigger: 'scheduled', mark, options: request.options.length }) }
+        ahead.current = entry
+        askModel(request, MODEL_TIMEOUT_MS)
+          .then((decision) => {
+            entry.decision = decision
+          })
+          .catch((e: unknown) => {
+            entry.error = e instanceof Error ? (e.name === 'AbortError' ? 'model timed out' : e.message) : String(e)
+          })
+          .finally(() => {
+            if (alive.current) setAheadVersion((v) => v + 1)
+          })
+      }
     }
-  }, [condition, game.activeMs, game.outcome, trigger])
+    if (game.activeMs >= mark) {
+      nextScheduled.current++
+      trigger('scheduled', mark)
+    }
+  }, [condition, game, game.activeMs, game.outcome, trigger, coach, puzzle])
 
   // Adaptive condition: check the signal once a second and fire on the flag.
   const [detector, setDetector] = useState<ArousalAssessment | BehaviourAssessment | null>(null)
@@ -102,7 +167,7 @@ export function useAssistance(game: Game, puzzle: Puzzle, condition: Condition, 
   // Behaviour signal: remember when the player last made progress.
   useEffect(() => {
     if (game.dragging || game.outcome) return
-    const n = correctlyPlaced(puzzle.slots, game.pieces).size
+    const n = bestVariant(puzzle, game.pieces, game.target.offset).slotOf.size
     if (n > progress.current.best) progress.current = { best: n, at: gameRef.current.activeMs }
   }, [game.pieces, game.dragging, game.outcome, puzzle])
 
@@ -153,28 +218,18 @@ export function useAssistance(game: Game, puzzle: Puzzle, condition: Condition, 
     return () => clearInterval(timer)
   }, [condition, hasSensor, trigger])
 
-  // Deliver once nothing is in the way (no drag, not paused, robot idle) and the
-  // player has finished their current action, or has kept going for MAX_WAIT_MS.
-  useEffect(() => {
-    if (!due || game.outcome || game.dragging || game.pauseReason || fetch) return
-    const last = lastAction(game)
-    const settled = game.activeMs - last.t >= SETTLE_MS
-    if (!settled && game.activeMs - due.detectedAt < MAX_WAIT_MS) return
-    setDue(null)
-    const plan = planIntervention(puzzle, game.pieces, { lastTouched: last.piece, offered: offered.current })
-    const timing = { trigger: due.trigger, detectedAt: due.detectedAt }
-    if (!plan) {
-      game.log('intervention_skipped', { ...timing, reason: 'nothing to offer' })
-      return
-    }
+  /** Carry out one intervention: show the hint, or start the robot. */
+  const apply = useCallback((plan: Intervention, timing: { trigger: string; detectedAt: number; decidedBy: CoachMode }) => {
+    const g = gameRef.current
     const bump = (key: string) => offered.current.set(key, (offered.current.get(key) ?? 0) + 1)
     bump(plan.step)
     if (plan.kind === 'hint') {
       if (plan.hint.key !== plan.step) bump(plan.hint.key)
+      history.current.push(`Hint: “${plan.hint.text}”`)
       setHint(plan.hint)
       setHintCount((n) => n + 1)
       playHintChime()
-      game.log('hint', {
+      g.log('hint', {
         ...timing,
         step: plan.step,
         source: plan.hint.source,
@@ -184,13 +239,91 @@ export function useAssistance(game: Game, puzzle: Puzzle, condition: Condition, 
         text: plan.hint.text,
       })
     } else {
-      const piece = game.pieces.find((p) => p.id === plan.piece)!
-      const to = freeSpot(game)
-      game.pause('assist')
-      game.log('robot_start', { ...timing, step: plan.step, piece: plan.piece })
+      const piece = g.pieces.find((p) => p.id === plan.piece)!
+      const to = freeSpot(g)
+      history.current.push(`The robot brought the ${describePiece(plan.piece)}.`)
+      g.pause('assist')
+      g.log('robot_start', { ...timing, step: plan.step, piece: plan.piece })
       setFetch({ piece: plan.piece, from: piece.pos, to, startedAt: performance.now() })
     }
-  }, [due, game, puzzle, fetch])
+  }, [])
+
+  // Deliver once nothing is in the way (no drag, not paused, robot idle, no model
+  // answer pending) and the player has finished their current action, or has kept
+  // going for MAX_WAIT_MS.
+  useEffect(() => {
+    if (!due || game.outcome || game.dragging || game.pauseReason || fetch || asking) return
+    const last = lastAction(game)
+    const settled = game.activeMs - last.t >= SETTLE_MS
+    if (!settled && game.activeMs - due.detectedAt < MAX_WAIT_MS) return
+    // The AI coach was asked early for this mark and hasn't answered yet: wait for it.
+    const early = coach === 'model' && due.mark !== undefined && ahead.current?.mark === due.mark ? ahead.current : null
+    if (early && !early.decision && !early.error) return
+    setDue(null)
+    const timing = { trigger: due.trigger, detectedAt: due.detectedAt }
+
+    /** The rules' choice on the board as it is now (also the fallback for the model). */
+    const byRules = (why?: string) => {
+      const g = gameRef.current
+      const plan = planIntervention(puzzle, g.pieces, { lastTouched: lastAction(g).piece, offered: offered.current })
+      if (why) g.log('coach_fallback', { ...timing, reason: why })
+      if (!plan) g.log('intervention_skipped', { ...timing, reason: 'nothing to offer' })
+      else apply(plan, { ...timing, decidedBy: 'rules' })
+    }
+
+    if (coach !== 'model') return byRules()
+
+    /** Use the model's answer, unless the board has moved on since it was asked. */
+    const applyDecision = (request: CoachRequest, decision: CoachDecision, askedAt: number) => {
+      const g = gameRef.current
+      if (g.outcome) return
+      const plan = resolveChoice(request, decision.choice)
+      if (!plan) return byRules(`unknown choice ${decision.choice}`)
+      // The robot can only bring a piece still in the tray, and help about a piece that is
+      // now in place would be out of date.
+      const now = analyseBoard(puzzle, g.pieces)
+      const piece = plan.piece ? g.pieces.find((p) => p.id === plan.piece) : undefined
+      if (plan.kind === 'robot' && !inTray(piece!)) return byRules('board changed while waiting')
+      if (plan.kind === 'hint' && plan.piece && now.placed.has(plan.piece)) return byRules('board changed while waiting')
+      g.log('coach_decision', {
+        ...timing,
+        askedAt,
+        choice: decision.choice,
+        reason: decision.reason,
+        model: decision.model,
+        latencyMs: decision.latencyMs,
+        sameAsRules: decision.choice === 'rules',
+      })
+      apply(plan, { ...timing, decidedBy: 'model' })
+    }
+
+    // Asked early for this mark: use that answer.
+    if (early) {
+      ahead.current = null
+      if (early.error) return byRules(early.error)
+      return applyDecision(early.request, early.decision!, early.askedAt)
+    }
+
+    const request = buildCoachRequest(puzzle, game.pieces, {
+      lastTouched: last.piece,
+      offered: offered.current,
+      history: history.current,
+    })
+    if (!request.rules) return byRules()
+    setAsking(true)
+    const askedAt = game.log('coach_request', { ...timing, options: request.options.length })
+    askModel(request, MODEL_TIMEOUT_MS)
+      .then((decision) => {
+        if (alive.current) applyDecision(request, decision, askedAt)
+      })
+      .catch((e: unknown) => {
+        if (!alive.current || gameRef.current.outcome) return
+        byRules(e instanceof Error ? (e.name === 'AbortError' ? 'model timed out' : e.message) : String(e))
+      })
+      .finally(() => {
+        if (alive.current) setAsking(false)
+      })
+  }, [due, game, puzzle, fetch, asking, coach, apply, aheadVersion])
 
   // The delivered piece stops glowing once the player picks it up.
   useEffect(() => {
@@ -209,6 +342,7 @@ export function useAssistance(game: Game, puzzle: Puzzle, condition: Condition, 
         g.resume('assist')
         // Say what the delivery is for, so the piece doesn't just appear.
         const note = deliveryNote(fetch.piece)
+        history.current.push(`Shown: “${note}”`)
         g.log('robot_done', { piece: fetch.piece, text: note })
         setHint({ text: note, source: 'robot', key: `robot:${fetch.piece}`, level: 0 })
         setHintCount((n) => n + 1)
@@ -233,6 +367,8 @@ export function useAssistance(game: Game, puzzle: Puzzle, condition: Condition, 
     robot: frame,
     carrying: frame?.carried && fetch ? { id: fetch.piece, pos: frame.carried } : null,
     busy: fetch !== null,
+    /** Waiting for the AI coach to decide. */
+    asking,
     /** The piece the robot brought, until the player picks it up. */
     delivered,
     /** The piece the robot is bringing, if any. */

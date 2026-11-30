@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { DELIVERY_SPOTS, initialPieces } from '../game/layout'
+import { BUILD_AREA, DELIVERY, DELIVERY_SPOTS, initialPieces } from '../game/layout'
 import { dist } from '../geometry/vec'
 import { ARM, armPose, fetchFrame, reachable } from './robot'
 import { scheduledTimes } from './schedule'
@@ -15,10 +15,41 @@ describe('robot arm', () => {
 
   it.each(targets.map((p) => [p.x, p.y, p]))('reaches (%s, %s) exactly with fixed link lengths', (_x, _y, p) => {
     expect(reachable(p)).toBe(true)
-    const { elbow, hand } = armPose(p)
-    expect(dist(hand, p)).toBeLessThan(1e-6)
-    expect(dist(ARM.base, elbow)).toBeCloseTo(ARM.upper)
-    expect(dist(elbow, hand)).toBeCloseTo(ARM.fore)
+    const { joints, hand } = armPose(p)
+    expect(dist(hand, p)).toBeLessThan(1e-4)
+    expect(joints[0]).toEqual(ARM.base)
+    joints.slice(1).forEach((j, i) => expect(dist(joints[i], j)).toBeCloseTo(ARM.links[i], 6))
+  })
+
+  it('rests folded inside its station, clear of the build area', () => {
+    const { joints } = armPose(ARM.rest)
+    const inside = (p: { x: number; y: number }, r: { x: number; y: number; width: number; height: number }) =>
+      p.x >= r.x && p.x <= r.x + r.width && p.y >= r.y && p.y <= r.y + r.height
+    // Every point along every link: inside the station, never over the target's area.
+    for (let i = 0; i < 3; i++) {
+      const [a, b] = [joints[i], joints[i + 1]]
+      for (let t = 0; t <= 1; t += 0.02) {
+        const p = { x: a.x + (b.x - a.x) * t, y: a.y + (b.y - a.y) * t }
+        expect(inside(p, DELIVERY)).toBe(true)
+        expect(inside(p, BUILD_AREA)).toBe(false)
+      }
+    }
+  })
+
+  it('moves smoothly: nearby targets give nearby poses', () => {
+    // A fetch animated at 100 frames, each pose starting from the one before, as on screen.
+    for (const from of initialPieces().map((p) => p.pos)) {
+      let prev = armPose(ARM.rest).joints
+      for (let t = 0.01; t < 1; t += 0.01) {
+        const f = fetchFrame(t, from, DELIVERY_SPOTS[0])
+        const next = armPose(f.hand, prev, f.fold).joints
+        next.forEach((j, i) => expect(dist(j, prev[i])).toBeLessThan(2)) // fast at mid-reach, but no flips (those jump 5+)
+        prev = next
+      }
+      // And it ends folded up again: the last step into the resting shape is tiny (no visible snap).
+      const fold = armPose(ARM.rest).joints
+      prev.forEach((j, i) => expect(dist(j, fold[i])).toBeLessThan(0.25))
+    }
   })
 
   it('reaches, carries, releases and returns to rest', () => {

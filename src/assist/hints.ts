@@ -1,8 +1,8 @@
-import { matchSolution } from '../geometry/completion'
 import { PIECE_BY_ID, PIECES, worldVertices, type PieceId, type PieceState, type PieceType } from '../geometry/pieces'
 import { bbox, containsPoint, vertexCentroid } from '../geometry/polygon'
 import { add, dist, pt, sub, type Point } from '../geometry/vec'
-import { inDelivery, inTray } from '../game/layout'
+import { inDelivery, inTray, targetPlacement } from '../game/layout'
+import { bestVariant } from '../puzzles/variants'
 import { fitPiece } from '../puzzles/solution'
 import type { Puzzle, Slot } from '../puzzles/puzzles'
 import { HINT_LIBRARY, SHARED_HINTS } from './hintLibrary'
@@ -167,6 +167,13 @@ function needsFlip(piece: PieceState, slot: Slot): boolean {
   return !!fit && fit.flipped !== piece.flipped
 }
 
+const capitalise = (t: string) => t.charAt(0).toUpperCase() + t.slice(1)
+
+/** "a", "a and b", "a, b and c". */
+function listWords(items: string[]): string {
+  return items.length <= 1 ? (items[0] ?? '') : `${items.slice(0, -1).join(', ')} and ${items[items.length - 1]}`
+}
+
 function segmentDistance(p: Point, a: Point, b: Point): number {
   const ab = sub(b, a)
   const len2 = ab.x * ab.x + ab.y * ab.y
@@ -208,36 +215,58 @@ function touching(a: PieceState, b: PieceState): boolean {
  *    the board, the colour the reference sheet uses, or any of that shape.
  * 4. Robot if that piece is significant and still in the tray; otherwise a hint.
  */
-export function planIntervention(puzzle: Puzzle, pieces: PieceState[], context: CoachContext = {}): Intervention | null {
-  const { lastTouched = null, offered = new Map<string, number>() } = context
-  const byId = new Map(pieces.map((p) => [p.id, p]))
-  const typeRank = (t: PieceType) => TYPE_PRIORITY.indexOf(t)
-  const match = matchSolution(puzzle.slots, pieces)
-  const slotOf = new Map(match.slotOf)
-  /** Where the solution sits on the board for the player's build (world = puzzle + offset). */
-  let offset = match.offset
-  if (slotOf.size === 0) {
-    // A lone piece can't be checked against others, so if one on the board is turned to
-    // fit a slot, take it as where the player is building (big pieces first). Any other
-    // pieces against it that don't fit are then dealt with as misplaced, below.
-    const out = pieces
-      .filter((p) => !inTray(p) && !inDelivery(p))
-      .sort((a, b) => typeRank(PIECE_BY_ID[a.id].type) - typeRank(PIECE_BY_ID[b.id].type) || Number(b.id === lastTouched) - Number(a.id === lastTouched))
-    for (const p of out) {
-      const fits = puzzle.slots
-        .map((slot, index) => ({ slot, index }))
-        .filter(({ slot }) => slot.type === PIECE_BY_ID[p.id].type && orientedFor(p, slot))
-        .sort((a, b) => Number(b.slot.piece === p.id) - Number(a.slot.piece === p.id))
-      if (fits.length) {
-        slotOf.set(p.id, fits[0].index)
-        offset = sub(p.pos, vertexCentroid(fits[0].slot.vertices))
-        break
-      }
-    }
-  }
+/** What the board shows, as both the rules and the AI coach see it. */
+export interface BoardAnalysis {
+  /** 0 when the player follows the reference solution; otherwise a turned or mirrored arrangement of it. */
+  variant: number
+  /** The solution slots of that arrangement (colours as on the sheet). */
+  slots: Slot[]
+  /** Pieces in the player's build, and the solution slot each fills. */
+  slotOf: Map<PieceId, number>
+  /** Where the target is drawn on the board (board = solution + offset). */
+  offset: Point
+  filled: Set<number>
+  placed: Set<PieceId>
+  empty: { slot: Slot; index: number }[]
+  /** Pieces against the build (or inside the shape) that don't fit it. */
+  misplaced: PieceState[]
+  /** An empty slot for this piece's shape right where it is (it may just need turning). */
+  spotUnder: (p: PieceState) => { slot: Slot; index: number } | undefined
+}
+
+const typeRank = (t: PieceType) => TYPE_PRIORITY.indexOf(t)
+const onBoard = (p: PieceState) => !inTray(p) && !inDelivery(p)
+
+/**
+ * Compare the board with the target drawn on it: which pieces sit exactly in
+ * their places on the target (same-shape pieces are interchangeable), and which
+ * pieces are on the target or against the build without fitting it.
+ */
+export function analyseBoard(puzzle: Puzzle, pieces: PieceState[]): BoardAnalysis {
+  const { offset, polygons } = targetPlacement(puzzle)
+  // The player may be following the reference or a turned/mirrored arrangement of it.
+  const { variant, slots, slotOf } = bestVariant(puzzle, pieces, offset)
+  puzzle = { ...puzzle, slots }
   const filled = new Set(slotOf.values())
   const placed = new Set(slotOf.keys())
   const empty = puzzle.slots.map((slot, index) => ({ slot, index })).filter(({ index }) => !filled.has(index))
+  const spotUnder = (p: PieceState) =>
+    empty.find(({ slot }) => slot.type === PIECE_BY_ID[p.id].type && dist(p.pos, add(vertexCentroid(slot.vertices), offset)) < 0.35)
+  const build = pieces.filter((p) => placed.has(p.id))
+  const onTarget = (p: PieceState) =>
+    polygons.some((poly) => containsPoint(poly, p.pos) || worldVertices(p).some((v) => containsPoint(poly, v)))
+  const misplaced = pieces.filter((p) => onBoard(p) && !placed.has(p.id) && (onTarget(p) || build.some((b) => touching(p, b))))
+  return { variant, slots, slotOf, offset, filled, placed, empty, misplaced, spotUnder }
+}
+
+export function planIntervention(sheet: Puzzle, pieces: PieceState[], context: CoachContext = {}): Intervention | null {
+  const { lastTouched = null, offered = new Map<string, number>() } = context
+  const byId = new Map(pieces.map((p) => [p.id, p]))
+  const { variant, slots, slotOf, offset, filled, placed, empty, misplaced, spotUnder } = analyseBoard(sheet, pieces)
+  // From here on, slots are those of the arrangement the player is following.
+  const puzzle: Puzzle = { ...sheet, slots }
+  // The operator's hints describe the reference arrangement, so they only fit when that is the one being built.
+  const presetsApply = variant === 0
   if (empty.length === 0) return null
 
   const touched = lastTouched && !placed.has(lastTouched) ? lastTouched : null
@@ -248,11 +277,7 @@ export function planIntervention(puzzle: Puzzle, pieces: PieceState[], context: 
     const key = `shared:${name}${id ? `:${id}` : ''}`
     return { kind: 'hint', hint: { text: SHARED_HINTS[name], source: 'shared', key, level: 0 }, piece: id, step: key }
   }
-  const onBoard = (p: PieceState) => !inTray(p) && !inDelivery(p)
-  const at = (slot: Slot) => add(vertexCentroid(slot.vertices), offset!)
 
-  /** How many corners a slot shares with the slots already filled. */
-  const contactWith = (sl: Slot) => Math.max(0, ...[...filled].map((f) => sharedCorners(sl, puzzle.slots[f])))
   /** The placed piece a slot sits against, and which side of it the slot is on. */
   const neighbourOf = (sl: Slot) => {
     const best = [...slotOf.entries()]
@@ -265,9 +290,6 @@ export function planIntervention(puzzle: Puzzle, pieces: PieceState[], context: 
 
   if (offset) {
     // The piece the player just moved is in the right spot but turned wrong.
-    /** An empty slot for this piece's shape right where it is (it may just need turning). */
-    const spotUnder = (p: PieceState) =>
-      empty.find(({ slot }) => slot.type === PIECE_BY_ID[p.id].type && dist(p.pos, at(slot)) < 0.35)
     const t = touched ? byId.get(touched)! : null
     if (t && onBoard(t) && !seen(`shared:rotate:${t.id}`)) {
       const spot = spotUnder(t)
@@ -275,14 +297,6 @@ export function planIntervention(puzzle: Puzzle, pieces: PieceState[], context: 
     }
     // Pieces that are part of the player's build but don't fit it: deal with those before
     // suggesting anything new, so a hint never implies a wrong build is right.
-    const build = pieces.filter((p) => placed.has(p.id))
-    const silhouette = puzzle.slots.map((sl) => sl.vertices.map((v) => add(v, offset!)))
-    const misplaced = pieces.filter(
-      (p) =>
-        onBoard(p) &&
-        !placed.has(p.id) &&
-        (build.some((b) => touching(p, b)) || silhouette.some((poly) => containsPoint(poly, p.pos))),
-    )
     // The piece talked about least so far, the one in hand first, so repeats move on to the next mistake.
     const talkedAbout = (p: PieceState) => offered.get(`fix:${p.id}`) ?? 0
     const fix = [...misplaced].sort((a, b) => talkedAbout(a) - talkedAbout(b) || Number(b.id === touched) - Number(a.id === touched))[0]
@@ -296,24 +310,48 @@ export function planIntervention(puzzle: Puzzle, pieces: PieceState[], context: 
         const turn = needsFlip(fix, spot.slot) ? 'Flip it over. ' : ''
         return generatedFix(`The ${describePiece(fix.id)} is in the right spot but needs turning. ${turn}${orientationText(spot.slot)}`)
       }
-      // Said once per mistake, and not again while an earlier flagged mistake is still there.
-      const flagged = misplaced.some((p) => seen(`shared:wrongSpot:${p.id}`))
-      if (!flagged && !seen(`shared:wrongSpot:${fix.id}`)) return { ...shared('wrongSpot', fix.id), step }
-      // Where it should go instead: the free spot for its shape nearest the build.
-      const type = PIECE_BY_ID[fix.id].type
-      const home = empty
-        .filter(({ slot }) => slot.type === type)
-        .sort((a, b) => contactWith(b.slot) - contactWith(a.slot))[0]
-      let text = `The ${describePiece(fix.id)} isn't in the right place yet.`
-      if (home) {
-        const nb = neighbourOf(home.slot)
-        text += nb
-          ? ` It belongs ${nb.relation} the ${describePiece(nb.id)}, in the ${regionName(puzzle, home.slot)} of the shape.`
-          : ` It belongs in the ${regionName(puzzle, home.slot)} of the shape.`
-        if (orientedFor(fix, home.slot)) text += " It's turned the right way; it just needs moving."
-        else if (level >= 2) text += ` ${needsFlip(fix, home.slot) ? 'Flip it over first. ' : ''}${orientationText(home.slot)}`
+      // Where each wrong piece should go instead: the free spot for its shape nearest to where it
+      // is now (so two wrong pieces of the same shape are sent to different spots).
+      const away = (p: PieceState, sl: Slot) => dist(p.pos, add(vertexCentroid(sl.vertices), offset!))
+      const pairs = misplaced
+        .flatMap((p) => empty.filter(({ slot }) => slot.type === PIECE_BY_ID[p.id].type).map((spot) => ({ p, spot, d: away(p, spot.slot) })))
+        .sort((a, b) => a.d - b.d)
+      const taken = new Set<number>()
+      const assigned = new Map<PieceId, { slot: Slot; index: number }>()
+      for (const { p, spot } of pairs) {
+        if (assigned.has(p.id) || taken.has(spot.index)) continue
+        assigned.set(p.id, spot)
+        taken.add(spot.index)
       }
-      return generatedFix(text)
+      /** Where the piece belongs and how to turn it: specific from the first mention, since the player already tried. */
+      const howToFix = (p: PieceState): string => {
+        const home = assigned.get(p.id)
+        if (!home) return ''
+        const nb = neighbourOf(home.slot)
+        const where = nb
+          ? `It belongs ${nb.relation} the ${describePiece(nb.id)}, in the ${regionName(puzzle, home.slot)} of the shape.`
+          : `It belongs in the ${regionName(puzzle, home.slot)} of the shape.`
+        const turn = orientedFor(p, home.slot)
+          ? "It's turned the right way; it just needs moving."
+          : `${needsFlip(p, home.slot) ? 'Flip it over first. ' : ''}${orientationText(home.slot)}`
+        return `${where} ${turn}`
+      }
+
+      if (misplaced.length === 1) {
+        // The operator's "One piece is in the wrong spot." first (once), when that is true.
+        if (!seen(`shared:wrongSpot:${fix.id}`)) return { ...shared('wrongSpot', fix.id), step }
+      } else {
+        // Several pieces are wrong: name them (and what to keep), then start on the first one, all in one hint.
+        const key = `fix:summary:${misplaced.map((p) => p.id).sort().join(',')}`
+        if (!seen(key)) {
+          const keep = [...placed].map((id) => `the ${describePiece(id)}`)
+          const wrong = misplaced.map((p) => `the ${describePiece(p.id)}`)
+          const lead = keep.length ? `Keep ${listWords(keep)} where ${keep.length === 1 ? 'it is' : 'they are'}. ` : ''
+          const text = `${lead}${capitalise(listWords(wrong))} aren't in the right place yet. Start with the ${describePiece(fix.id)}. ${howToFix(fix)}`.trim()
+          return { kind: 'hint', hint: { text, source: 'generated', key, level }, piece: fix.id, step }
+        }
+      }
+      return generatedFix(`The ${describePiece(fix.id)} isn't in the right place yet. ${howToFix(fix)}`.trim())
 
       function generatedFix(t: string): Intervention {
         return { kind: 'hint', hint: { text: t, source: 'generated', key: step, level }, piece: fix!.id, step }
@@ -332,7 +370,7 @@ export function planIntervention(puzzle: Puzzle, pieces: PieceState[], context: 
     )
   }
   /** Can this step be offered as the robot or as one of the operator's hints? */
-  const hasLibrary = (HINT_LIBRARY[puzzle.id] ?? []).length > 0
+  const hasLibrary = presetsApply && (HINT_LIBRARY[puzzle.id] ?? []).length > 0
   const servable = (slot: Slot) => {
     const id = pieceFor(slot)
     return (
@@ -378,7 +416,7 @@ export function planIntervention(puzzle: Puzzle, pieces: PieceState[], context: 
   if (filled.size === puzzle.slots.length - 1 && !seen('shared:close')) return shared('close', null)
 
   const level = offered.get(step) ?? 0
-  const preset = presetHint(puzzle, slot, piece, slotOf, filled.size, seen)
+  const preset = presetsApply ? presetHint(puzzle, slot, piece, slotOf, filled.size, seen) : null
   if (preset) return { kind: 'hint', hint: { ...preset, level }, piece, step }
 
   const name = `the ${describePiece(piece)}${piece === touched ? ' you just moved' : ''}`
@@ -407,12 +445,47 @@ export function planIntervention(puzzle: Puzzle, pieces: PieceState[], context: 
 }
 
 /**
+ * Which sheet colour each piece is standing in for. Same-shape pieces are
+ * interchangeable, so if the player put the blue large triangle where the sheet
+ * has the orange one, blue plays orange's part and orange plays blue's (and the
+ * same for the red and purple small triangles). Also counts the piece about to
+ * be placed in `next`. Returns actual id → sheet id, only for swapped pieces.
+ */
+export function colourRoles(
+  slots: Slot[],
+  slotOf: ReadonlyMap<PieceId, number>,
+  next?: { piece: PieceId; slot: Slot },
+): Map<PieceId, PieceId> {
+  const roles = new Map<PieceId, PieceId>()
+  const swap = (actual: PieceId, sheet: PieceId | undefined) => {
+    if (!sheet || sheet === actual || PIECE_BY_ID[sheet].type !== PIECE_BY_ID[actual].type) return
+    roles.set(actual, sheet)
+    roles.set(sheet, actual)
+  }
+  for (const [actual, i] of slotOf) swap(actual, slots[i].piece)
+  if (next && !roles.has(next.piece)) swap(next.piece, next.slot.piece)
+  return roles
+}
+
+/** Rewrite a hint's colour words for the pieces' roles ("orange" ↔ "blue" when they are swapped). */
+export function recolour(text: string, roles: ReadonlyMap<PieceId, PieceId>): string {
+  if (roles.size === 0) return text
+  // sheet colour word → the colour of the piece playing that part
+  const words = new Map<string, string>()
+  for (const [actual, sheet] of roles) words.set(PIECE_BY_ID[sheet].colorName, PIECE_BY_ID[actual].colorName)
+  return text.replace(new RegExp(`\\b(${[...words.keys()].join('|')})\\b`, 'gi'), (w) => {
+    const r = words.get(w.toLowerCase())!
+    return w[0] === w[0].toUpperCase() ? r[0].toUpperCase() + r.slice(1) : r
+  })
+}
+
+/**
  * The operator's next hint for this step, if one fits: the first unused hint in
  * the reference's order (broad to specific) that is about the piece to place
  * and mentions no other piece unless it is already in place (or is that piece's
  * twin, as in "the two large triangles"). Early on, a broad hint that names no
- * piece may come first. Colours in the reference follow the solution sheet, so
- * presets are only used when the player is using the sheet's colours.
+ * piece may come first. The reference names pieces by the sheet's colours; when
+ * the player has swapped same-shape pieces, the hint is recoloured to match.
  */
 function presetHint(
   puzzle: Puzzle,
@@ -422,19 +495,23 @@ function presetHint(
   filledCount: number,
   seen: (key: string) => boolean,
 ): Omit<Hint, 'level'> | null {
-  if (slot.piece !== piece) return null
   const library = HINT_LIBRARY[puzzle.id] ?? []
+  const roles = colourRoles(puzzle.slots, slotOf, { piece, slot })
+  // The part (sheet colour) the piece to place is playing.
+  const part = roles.get(piece) ?? piece
+  if (slot.piece && slot.piece !== part) return null
   const sheetSlot = (id: PieceId) => puzzle.slots.findIndex((s) => s.piece === id)
-  const inPlace = (id: PieceId) => slotOf.get(id) === sheetSlot(id)
+  const filled = new Set(slotOf.values())
+  const done = (id: PieceId) => filled.has(sheetSlot(id))
   const type = PIECE_BY_ID[piece].type
   for (const [i, text] of library.entries()) {
     const key = `preset:${i + 1}`
     if (seen(key)) continue
     const names = mentionedPieces(text)
     const fits = names.length
-      ? names.includes(piece) && names.every((id) => id === piece || inPlace(id) || (PIECE_BY_ID[id].type === type && !slotOf.has(id)))
+      ? names.includes(part) && names.every((id) => id === part || done(id) || (PIECE_BY_ID[id].type === type && !done(id)))
       : filledCount <= 1
-    if (fits) return { text, source: 'preset', key }
+    if (fits) return { text: recolour(text, roles), source: 'preset', key }
   }
   return null
 }

@@ -1,37 +1,88 @@
 import { add, dist, pt, sub, type Point } from '../geometry/vec'
 
 /**
- * A two-link arm mounted above the middle of the board, standing in for the
- * Orangewood arm. It picks a piece up from the tray and puts it down in the
- * delivery area without turning it, as the physical arm did; the participant
- * still has to place it.
+ * A three-link arm standing in for the Orangewood arm. It stands in its own
+ * station at the right of the board, folded into a zig-zag while idle, with the
+ * delivery spot at its feet. To help, it unfolds across the board, picks a piece
+ * up from the tray and puts it down at the delivery spot without turning it, as
+ * the physical arm did; the participant still has to place it.
  */
+const LINK = 4.6
+const BASE = pt(14.2, 6.35)
+
+/** The folded resting pose: up, back down, up again, all inside the station. */
+function folded(): Point[] {
+  const deg = Math.PI / 180
+  const step = (p: Point, angle: number) => add(p, pt(LINK * Math.cos(angle * deg), LINK * Math.sin(angle * deg)))
+  const j1 = step(BASE, -100)
+  const j2 = step(j1, 75)
+  const hand = step(j2, -95)
+  return [BASE, j1, j2, hand]
+}
+
+const REST_POSE = folded()
+
 export const ARM = {
-  base: pt(10.8, -0.3),
-  upper: 6.8,
-  fore: 6.8,
-  rest: pt(12.8, 2.4),
+  base: BASE,
+  links: [LINK, LINK, LINK],
+  /** Where the gripper waits while the arm is folded. */
+  rest: REST_POSE[3],
 }
 
 /** How long one fetch takes. The round clock is paused meanwhile. */
 export const FETCH_MS = 3000
 
 export interface ArmPose {
-  elbow: Point
+  /** Base, two joints, and the hand. */
+  joints: Point[]
   hand: Point
 }
 
-/** Two-link inverse kinematics; targets out of reach are approached as far as possible. */
-export function armPose(target: Point): ArmPose {
-  const { base, upper, fore } = ARM
-  const v = sub(target, base)
-  const d = Math.min(Math.max(Math.hypot(v.x, v.y), 0.1), upper + fore - 1e-6)
-  const a = Math.atan2(v.y, v.x)
-  const phi = Math.acos(Math.min(1, Math.max(-1, (upper ** 2 + d ** 2 - fore ** 2) / (2 * upper * d))))
-  return {
-    elbow: add(base, pt(upper * Math.cos(a + phi), upper * Math.sin(a + phi))),
-    hand: add(base, pt(d * Math.cos(a), d * Math.sin(a))),
+const toward = (from: Point, to: Point, length: number) => {
+  const d = sub(to, from)
+  const n = Math.hypot(d.x, d.y) || 1
+  return add(from, pt((d.x / n) * length, (d.y / n) * length))
+}
+
+/** Link directions of a pose. */
+const angles = (pose: Point[]) => pose.slice(1).map((p, i) => Math.atan2(p.y - pose[i].y, p.x - pose[i].x))
+
+/** A pose part-way (0–1) from `pose` to the folded one, turning each link the short way round. */
+function towardFold(pose: Point[], w: number): Point[] {
+  const from = angles(pose)
+  const to = angles(REST_POSE)
+  const out = [BASE]
+  from.forEach((a, i) => {
+    let d = to[i] - a
+    d = Math.atan2(Math.sin(d), Math.cos(d))
+    const ang = a + d * w
+    out.push(add(out[i], pt(LINK * Math.cos(ang), LINK * Math.sin(ang))))
+  })
+  return out
+}
+
+/**
+ * Inverse kinematics (FABRIK). Starting from the previous frame's pose keeps the
+ * motion continuous; without one it starts from the folded pose. Targets out of
+ * reach are approached as far as possible, with the arm straight. `fold` (0–1)
+ * first bends the starting pose toward the folded one, so on the way back the arm
+ * arrives folded instead of snapping into the fold at the end.
+ */
+export function armPose(target: Point, start: Point[] = REST_POSE, fold = 0): ArmPose {
+  const joints = (fold > 0 ? towardFold(start, fold) : start).map((p) => ({ ...p }))
+  const total = LINK * 3
+  if (dist(BASE, target) >= total) {
+    for (let i = 1; i < joints.length; i++) joints[i] = toward(joints[i - 1], target, LINK)
+    return { joints, hand: joints[3] }
   }
+  for (let iter = 0; iter < 40; iter++) {
+    joints[3] = { ...target }
+    for (let i = 2; i >= 0; i--) joints[i] = toward(joints[i + 1], joints[i], LINK)
+    joints[0] = { ...BASE }
+    for (let i = 1; i < joints.length; i++) joints[i] = toward(joints[i - 1], joints[i], LINK)
+    if (dist(joints[3], target) < 1e-6) break
+  }
+  return { joints, hand: joints[3] }
 }
 
 const ease = (u: number) => (u < 0.5 ? 2 * u * u : 1 - (-2 * u + 2) ** 2 / 2)
@@ -46,6 +97,8 @@ const RELEASE_END = 0.86
 
 export interface FetchFrame {
   hand: Point
+  /** How far the arm's shape should have returned to its fold (0–1), on the way back. */
+  fold: number
   /** Gripper fingers closed. */
   closed: boolean
   /** Where the carried piece is drawn, while the arm holds it. */
@@ -61,8 +114,9 @@ export function fetchFrame(t: number, from: Point, to: Point): FetchFrame {
   else if (t < RELEASE_END) hand = to
   else hand = lerp(to, ARM.rest, span(t, RELEASE_END, 1))
   const holding = t >= (REACH_END + GRIP_END) / 2 && t < (CARRY_END + RELEASE_END) / 2
-  return { hand, closed: holding, carried: holding ? hand : null }
+  const fold = ease(span(t, RELEASE_END, 1))
+  return { hand, fold, closed: holding, carried: holding ? hand : null }
 }
 
 /** Whether the arm can reach every point it needs to. */
-export const reachable = (p: Point) => dist(p, ARM.base) <= ARM.upper + ARM.fore
+export const reachable = (p: Point) => dist(p, ARM.base) <= ARM.links.reduce((a, b) => a + b, 0)

@@ -1,6 +1,6 @@
 import { useLayoutEffect, useRef } from 'react'
 import { PIECE_BY_ID, worldVertices, type PieceId, type PieceState } from '../geometry/pieces'
-import { bbox, type Polygon } from '../geometry/polygon'
+import type { Polygon } from '../geometry/polygon'
 import { sub, type Point } from '../geometry/vec'
 import type { Puzzle } from '../puzzles/puzzles'
 import { ARM } from '../assist/robot'
@@ -11,42 +11,17 @@ import { BOARD, DELIVERY, TRAY } from './layout'
 
 const points = (poly: Polygon) => poly.map((p) => `${p.x},${p.y}`).join(' ')
 
-/** The largest the target card may grow: it must leave room to build and stay clear of the tray. */
-const CARD_MAX = { w: 7.4, h: 7 }
-
 /**
- * Where the target card sits and how its picture is drawn. The silhouette is drawn at the
- * same scale as the pieces (scale 1), with the card sized to fit it, as on the printed sheet.
+ * The target shape, in the middle of the board at the same scale as the pieces.
+ * The player builds on top of it; uncovered parts stay dark, like a tangram book.
  */
-export function targetCardLayout(puzzle: Puzzle) {
-  const polys = puzzle.slots.map((s) => s.vertices)
-  const b = bbox(polys)
-  const w = b.maxX - b.minX
-  const h = b.maxY - b.minY
-  const card = { x: 0.4, y: 0.4, w: Math.min(CARD_MAX.w, Math.max(5.4, w + 1)), h: Math.min(CARD_MAX.h, Math.max(5.4, h + 1.4)) }
-  // Only a puzzle bigger than any in the study would need shrinking to fit.
-  const fit = Math.min((card.w - 1) / w, (card.h - 1.4) / h)
-  const scale = fit >= 1 - 1e-9 ? 1 : fit
-  const tx = card.x + (card.w - w * scale) / 2 - b.minX * scale
-  const ty = card.y + 0.9 + (card.h - 0.9 - h * scale) / 2 - b.minY * scale
-  return { card, scale, tx, ty, polys }
-}
-
-/** Reference picture of the target, shown in a card at the top-left like the printed sheet. */
-function TargetCard({ puzzle }: { puzzle: Puzzle }) {
-  const { card, scale, tx, ty, polys } = targetCardLayout(puzzle)
+function Target({ polygons }: { polygons: Polygon[] }) {
   return (
-    <g>
-      <rect className="target-card" x={card.x} y={card.y} width={card.w} height={card.h} rx={0.2} />
-      <text className="target-label" x={card.x + 0.3} y={card.y + 0.55}>
-        Target
-      </text>
-      <g transform={`translate(${tx} ${ty}) scale(${scale})`}>
-        {polys.map((p, i) => (
-          // A stroke in the fill colour hides the seams between slots.
-          <polygon key={i} className="silhouette" points={points(p)} strokeWidth={0.05 / scale} />
-        ))}
-      </g>
+    <g className="target" aria-label="Target shape">
+      {polygons.map((p, i) => (
+        // A stroke in the fill colour hides the seams between slots.
+        <polygon key={i} className="silhouette" points={points(p)} strokeWidth={0.05} />
+      ))}
     </g>
   )
 }
@@ -95,7 +70,7 @@ interface BoardProps {
   assistance?: Assistance
 }
 
-export function Board({ puzzle, game, assistance }: BoardProps) {
+export function Board({ game, assistance }: BoardProps) {
   const svgRef = useRef<SVGSVGElement>(null)
   const grab = useRef<Point>({ x: 0, y: 0 })
   const press = useRef<{ id: PieceId; t: number; x: number; y: number } | null>(null)
@@ -158,17 +133,18 @@ export function Board({ puzzle, game, assistance }: BoardProps) {
     >
       <rect className="board-bg" width={BOARD.width} height={BOARD.height} />
       <rect className="tray" x={TRAY.x} y={TRAY.y} width={TRAY.width} height={TRAY.height} rx={0.2} />
-      {/* The arm is drawn behind the target card and the pieces, so it never covers the puzzle. */}
       {assistance?.enabled && (
-        <RobotArm hand={assistance.robot?.hand ?? ARM.rest} closed={assistance.robot?.closed ?? false} active={!!assistance.robot} />
+        <>
+          {/* The robot's station: the arm stands folded in it and leaves pieces at its feet. */}
+          <g className="delivery">
+            <rect x={DELIVERY.x} y={DELIVERY.y} width={DELIVERY.width} height={DELIVERY.height} rx={0.2} />
+            <text x={DELIVERY.x + 0.25} y={DELIVERY.y + 0.5}>Robot</text>
+          </g>
+          {/* Drawn behind the target and the pieces, so it never covers the puzzle while it reaches. */}
+          <RobotArm hand={assistance.robot?.hand ?? ARM.rest} closed={assistance.robot?.closed ?? false} active={!!assistance.robot} fold={assistance.robot?.fold ?? 0} />
+        </>
       )}
-      <TargetCard puzzle={puzzle} />
-      {assistance?.enabled && (
-        <g className="delivery">
-          <rect x={DELIVERY.x} y={DELIVERY.y} width={DELIVERY.width} height={DELIVERY.height} rx={0.2} />
-          <text x={DELIVERY.x + 0.25} y={DELIVERY.y + 0.5}>Robot delivery</text>
-        </g>
-      )}
+      <Target polygons={game.target.polygons} />
       {game.pieces.map((p) => {
         const isSelected = game.selected === p.id
         // While the robot holds a piece it is drawn at the gripper.
