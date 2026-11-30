@@ -11,16 +11,30 @@ import { BOARD, DELIVERY, TRAY } from './layout'
 
 const points = (poly: Polygon) => poly.map((p) => `${p.x},${p.y}`).join(' ')
 
-/** Reference picture of the target, shown in a card at the top-left like the printed sheet. */
-function TargetCard({ puzzle }: { puzzle: Puzzle }) {
-  const card = { x: 0.4, y: 0.4, w: 5.4, h: 5.4 }
+/** The largest the target card may grow: it must leave room to build and stay clear of the tray. */
+const CARD_MAX = { w: 7.4, h: 7 }
+
+/**
+ * Where the target card sits and how its picture is drawn. The silhouette is drawn at the
+ * same scale as the pieces (scale 1), with the card sized to fit it, as on the printed sheet.
+ */
+export function targetCardLayout(puzzle: Puzzle) {
   const polys = puzzle.slots.map((s) => s.vertices)
   const b = bbox(polys)
   const w = b.maxX - b.minX
   const h = b.maxY - b.minY
-  const scale = Math.min(1, (card.w - 1) / w, (card.h - 1.2) / h)
+  const card = { x: 0.4, y: 0.4, w: Math.min(CARD_MAX.w, Math.max(5.4, w + 1)), h: Math.min(CARD_MAX.h, Math.max(5.4, h + 1.4)) }
+  // Only a puzzle bigger than any in the study would need shrinking to fit.
+  const fit = Math.min((card.w - 1) / w, (card.h - 1.4) / h)
+  const scale = fit >= 1 - 1e-9 ? 1 : fit
   const tx = card.x + (card.w - w * scale) / 2 - b.minX * scale
-  const ty = card.y + 0.8 + (card.h - 0.8 - h * scale) / 2 - b.minY * scale
+  const ty = card.y + 0.9 + (card.h - 0.9 - h * scale) / 2 - b.minY * scale
+  return { card, scale, tx, ty, polys }
+}
+
+/** Reference picture of the target, shown in a card at the top-left like the printed sheet. */
+function TargetCard({ puzzle }: { puzzle: Puzzle }) {
+  const { card, scale, tx, ty, polys } = targetCardLayout(puzzle)
   return (
     <g>
       <rect className="target-card" x={card.x} y={card.y} width={card.w} height={card.h} rx={0.2} />
@@ -30,7 +44,7 @@ function TargetCard({ puzzle }: { puzzle: Puzzle }) {
       <g transform={`translate(${tx} ${ty}) scale(${scale})`}>
         {polys.map((p, i) => (
           // A stroke in the fill colour hides the seams between slots.
-          <polygon key={i} className="silhouette" points={points(p)} strokeWidth={0.06 / scale} />
+          <polygon key={i} className="silhouette" points={points(p)} strokeWidth={0.05 / scale} />
         ))}
       </g>
     </g>
