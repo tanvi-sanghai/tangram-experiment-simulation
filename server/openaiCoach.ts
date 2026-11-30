@@ -1,4 +1,4 @@
-import { SYSTEM, type CoachBody, type Decision } from './prompt'
+import { SYSTEM, type CoachBody, type Decision } from './prompt.js'
 
 /**
  * The AI coach on OpenAI: the same question as the Claude version, sent to the

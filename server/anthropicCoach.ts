@@ -4,7 +4,7 @@ import { existsSync } from 'node:fs'
 import { homedir } from 'node:os'
 import { join } from 'node:path'
 import { z } from 'zod'
-import { SYSTEM, type CoachBody, type Decision } from './prompt'
+import { SYSTEM, type CoachBody, type Decision } from './prompt.js'
 
 /** The AI coach on Anthropic's Claude (used when ANTHROPIC_API_KEY is set). */
 export const COACH_MODEL = 'claude-opus-5-5'

@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest'
-import { decideOpenAI } from './openaiCoach'
+import { decideOpenAI } from './openaiCoach.js'
 
 const body = {
   situation: 'Puzzle: Puzzle 1. 0 of 7 pieces are correctly in place.',

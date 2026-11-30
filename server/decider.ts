@@ -1,6 +1,6 @@
-import { COACH_MODEL, decide, makeClient } from './anthropicCoach'
-import { decideOpenAI, OPENAI_DEFAULT_MODEL } from './openaiCoach'
-import type { CoachBody, Decision } from './prompt'
+import { COACH_MODEL, decide, makeClient } from './anthropicCoach.js'
+import { decideOpenAI, OPENAI_DEFAULT_MODEL } from './openaiCoach.js'
+import type { CoachBody, Decision } from './prompt.js'
 
 /**
  * The AI coach's server side, shared by the local dev server (coachPlugin.ts)

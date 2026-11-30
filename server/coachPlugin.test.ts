@@ -1,6 +1,6 @@
 import type Anthropic from '@anthropic-ai/sdk'
 import { describe, expect, it, vi } from 'vitest'
-import { COACH_MODEL, decide } from './coachPlugin'
+import { COACH_MODEL, decide } from './coachPlugin.js'
 
 /** A stand-in for the SDK client that returns a canned response and records the request. */
 function fakeClient(response: object) {

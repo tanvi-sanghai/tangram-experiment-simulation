@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { handleCoach, parseCoachBody, type Decider } from './decider'
+import { handleCoach, parseCoachBody, type Decider } from './decider.js'
 
 const good = { situation: 'Puzzle: Practice. 0 of 7 pieces are correctly in place.', options: [{ id: 'rules', description: 'x' }, { id: 'preset:12', description: 'y' }, { id: 'shared:wrongSpot:M', description: 'z' }, { id: 'robot:L1', description: 'w' }] }
 

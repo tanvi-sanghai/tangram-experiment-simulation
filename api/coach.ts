@@ -1,4 +1,4 @@
-import { handleCoach, makeDecider } from '../server/decider'
+import { handleCoach, makeDecider } from '../server/decider.js'
 
 /**
  * The AI coach on Vercel: the same /api/coach as the local dev server, as a

@@ -1,9 +1,9 @@
 import type { IncomingMessage, ServerResponse } from 'node:http'
 import type { Plugin } from 'vite'
-import { handleCoach, makeDecider, type CoachKeys } from './decider'
+import { handleCoach, makeDecider, type CoachKeys } from './decider.js'
 
-export { COACH_MODEL, decide } from './anthropicCoach'
-export type { CoachBody, Decision } from './prompt'
+export { COACH_MODEL, decide } from './anthropicCoach.js'
+export type { CoachBody, Decision } from './prompt.js'
 
 /**
  * The AI coach inside `npm run dev` (and `npm run preview`): serves /api/coach
