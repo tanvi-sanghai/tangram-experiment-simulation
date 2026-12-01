@@ -99,8 +99,8 @@ export function participantsCsv(studies: StudyState[]): string {
 }
 
 /** Save text as a file in the browser. */
-export function download(filename: string, text: string, type: string) {
-  const url = URL.createObjectURL(new Blob([text], { type }))
+export function download(filename: string, content: string | Uint8Array<ArrayBuffer>, type: string) {
+  const url = URL.createObjectURL(new Blob([content], { type }))
   const a = document.createElement('a')
   a.href = url
   a.download = filename

@@ -55,9 +55,6 @@ function Home() {
           <span>Try the practice square with any assistance mode. Nothing is recorded beyond this page.</span>
         </a>
       </div>
-      <p className="note home-foot">
-        Researchers: <a href="#/results">combine participants' data files</a> into the paper's tables.
-      </p>
     </main>
   )
 }

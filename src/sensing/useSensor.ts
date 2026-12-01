@@ -13,6 +13,15 @@ const KEEP_SECONDS = 180
 
 export type SensorStatus = 'off' | 'connecting' | 'streaming' | 'error'
 
+/** A heart-rate reading as saved with the data (like the lab's watch.jsonl). */
+export interface SavedReading {
+  /** Wall-clock time the reading arrived (ISO). */
+  receivedAt: string
+  bpm: number | null
+  rrMs: number[]
+  contactDetected: boolean | null
+}
+
 /**
  * The heart-rate source, kept for the whole session (not per round), so the
  * detector's rolling reference is already built when a round starts.
@@ -25,8 +34,11 @@ export function useSensor() {
   const [latest, setLatest] = useState<HeartRateSample | null>(null)
   const samples = useRef<HeartRateSample[]>([])
   const handle = useRef<SourceHandle | null>(null)
+  /** Every reading since startRecording(), kept in full for the data file. */
+  const recording = useRef<SavedReading[] | null>(null)
 
   const onSample = useCallback((s: HeartRateSample) => {
+    recording.current?.push({ receivedAt: new Date().toISOString(), bpm: s.bpm, rrMs: s.rrMs, contactDetected: s.contactDetected })
     samples.current.push(s)
     const cutoff = s.t - KEEP_SECONDS
     while (samples.current.length && samples.current[0].t < cutoff) samples.current.shift()
@@ -85,6 +97,17 @@ export function useSensor() {
 
   const simulated = kind === 'simulated' ? (handle.current as SimulatedHandle | null) : null
 
+  /** Start keeping every reading (for one study round). */
+  const startRecording = useCallback(() => {
+    recording.current = []
+  }, [])
+  /** Stop keeping readings and return them. */
+  const stopRecording = useCallback((): SavedReading[] => {
+    const out = recording.current ?? []
+    recording.current = null
+    return out
+  }, [])
+
   return {
     kind,
     choose,
@@ -95,6 +118,8 @@ export function useSensor() {
     latest,
     samples,
     simulated,
+    startRecording,
+    stopRecording,
   }
 }
 

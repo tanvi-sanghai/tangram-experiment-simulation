@@ -1,4 +1,5 @@
 import type { CoachMode } from '../assist/coachModel'
+import type { SavedReading } from '../sensing/useSensor'
 import type { Condition } from '../assist/schedule'
 import type { GameEvent } from '../game/events'
 import type { RoundOutcome } from '../game/useTangram'
@@ -35,6 +36,8 @@ export interface RoundRecord {
   /** How many times the round was started (more than 1 if the page was reloaded mid-round). */
   attempts: number
   survey?: Scale
+  /** Heart-rate readings during the round (none without a sensor). */
+  heartRate?: SavedReading[]
 }
 
 export interface StudyState {
@@ -67,7 +70,7 @@ export type StudyAction =
   | { type: 'practice-skipped' }
   | { type: 'session-start' }
   | { type: 'round-start' }
-  | { type: 'round-done'; outcome: RoundOutcome; events: GameEvent[] }
+  | { type: 'round-done'; outcome: RoundOutcome; events: GameEvent[]; heartRate?: SavedReading[] }
   | { type: 'round-survey'; answers: Scale }
   | { type: 'final-survey'; answers: Scale; comment: string }
 
@@ -126,6 +129,7 @@ export function studyReducer(s: StudyState, a: StudyAction, now = new Date()): S
         outcome: a.outcome,
         events: a.events,
         attempts: s.attempts[step.roundIndex] ?? 1,
+        ...(a.heartRate?.length ? { heartRate: a.heartRate } : {}),
       }
       return { ...s, rounds: [...s.rounds, record], step: { kind: 'round-survey', roundIndex: step.roundIndex } }
     }

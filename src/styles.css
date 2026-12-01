@@ -70,6 +70,7 @@ kbd { font-family: inherit; font-size: 11px; font-weight: 600; color: var(--ink-
 button.primary, a.button.primary { background: var(--ink); border-color: var(--ink); color: #fff; }
 button.primary:not(:disabled):hover { background: #33353c; border-color: #33353c; }
 a.button { display: inline-block; font-size: 14px; font-weight: 550; padding: 7px 14px; border: 1px solid var(--line-2); border-radius: 999px; background: var(--surface); color: inherit; text-decoration: none; }
+button.big { font-size: 16px; padding: 11px 22px; }
 button.quiet { border-color: transparent; background: transparent; color: var(--ink-3); font-size: 13px; }
 button.quiet:not(:disabled):hover { color: var(--bad); background: transparent; border-color: transparent; }
 

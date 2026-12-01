@@ -141,6 +141,21 @@ reading with buttons to simulate a heart-rate rise or a signal dropout.
 - A lighter look: bundled Figtree font, softer piece colours (same colour names as the hints), a white board
   sized to fit the window, a faint robot arm that becomes solid while it brings a piece.
 
+## Data download
+
+At the end of the study, one **Download my data** button saves `tangram-<code>.zip` with the same files
+the lab control app exported (`data/export/<session>…`):
+
+- `tangram-<code>.json`: the session: profile, condition order, randomisation seed, schedule, every round
+  (duration, paused time, help given with who decided it, outcome, correct pieces, questionnaire), the
+  final questionnaire, and a heart-rate summary;
+- `tangram-<code>-forms.json`: the questionnaires only;
+- `tangram-<code>.csv`: the timeline of every event (`timestamp,sessionId,type,source,summary,payload`);
+- `tangram-<code>.watch.jsonl`: every heart-rate reading during the rounds (with a sensor);
+- `tangram-<code>.study.json`: the complete record this site keeps, which `#/results` can read back.
+
+Everything stays in the participant's browser until they download it; nothing is uploaded.
+
 ## AI coach (optional)
 
 The AI coach picks every help, in free play and throughout the study; the fixed rules (Phase 3 above)
